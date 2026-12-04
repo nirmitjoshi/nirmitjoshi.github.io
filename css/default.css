@@ -547,7 +547,7 @@ a:hover {
 .bento-side {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -649,26 +649,26 @@ a:hover {
   color: var(--rp-muted);
 }
 
-/* ---------- 2. MUSIC PLAYER BOX ---------- */
+/* ---------- 2. MUSIC PLAYER BOX (Compact) ---------- */
 
 .music-body {
-  padding: 14px;
+  padding: 9px 12px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 7px;
 }
 
 .music-main {
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: 10px;
   min-width: 0;
 }
 
 .music-cover-wrap {
   position: relative;
-  width: 62px;
-  height: 62px;
+  width: 46px;
+  height: 46px;
   flex-shrink: 0;
   border: 1px solid var(--border-plum);
   box-shadow: 2px 2px 0 var(--shadow-plum);
@@ -703,9 +703,9 @@ a:hover {
 .music-track {
   display: inline-block;
   font-family: var(--font-headings);
-  font-size: 1.08em;
+  font-size: 0.98em;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.2;
   color: var(--rp-text);
   border-bottom: none;
   white-space: nowrap;
@@ -744,10 +744,10 @@ a:hover {
 }
 
 .music-artist {
-  font-size: 0.88em;
+  font-size: 0.82em;
   color: var(--rp-subtle);
-  margin-top: 2px;
-  line-height: 1.3;
+  margin-top: 1px;
+  line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -755,9 +755,9 @@ a:hover {
 
 .music-album {
   font-family: var(--font-mono);
-  font-size: 0.66rem;
+  font-size: 0.62rem;
   color: var(--rp-muted);
-  margin-top: 4px;
+  margin-top: 2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -768,10 +768,10 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 9px;
+  padding-top: 6px;
   border-top: 1px dotted var(--border-plum);
   font-family: var(--font-mono);
-  font-size: 0.67rem;
+  font-size: 0.63rem;
   color: var(--rp-subtle);
 }
 
@@ -1550,9 +1550,9 @@ pre a {
 
   .logs-scroll {
     flex: none;
-    height: 295px;
-    min-height: 220px;
-    max-height: 295px;
+    height: auto;
+    min-height: 110px;
+    max-height: 240px;
   }
 
   .archive-search {

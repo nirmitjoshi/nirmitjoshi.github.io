@@ -8,7 +8,7 @@
         <link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="/assets/icons/favicon-16x16.png">
         <link rel="manifest" href="/assets/icons/site.webmanifest">
-        <link rel="stylesheet" href="/css/default.css" />
+        <link rel="stylesheet" href="/css/default.css?v=3" />
         <meta name="description" content="{{ page.description }}">
         <meta property="og:title" content="{{ page.title }}">
         <meta property="og:description" content="{{ page.description }}">
@@ -84,10 +84,10 @@
         <script>hljs.highlightAll();</script>
         <script src="/js/code-copy.js"></script>
         {% if page.permalink == "/" or page.permalink == "" or page.permalink == "index.html" or page.permalink == "/index.html" %}
-        <script src="/js/home-widgets.js"></script>
+        <script src="/js/home-widgets.js?v=3"></script>
         {% endif %}
         {% if page.permalink contains "logs.html" or page.permalink contains "meds.html" %}
-        <script src="/js/archive-pages.js"></script>
+        <script src="/js/archive-pages.js?v=3"></script>
         {% endif %}
     </body>
 </html>
