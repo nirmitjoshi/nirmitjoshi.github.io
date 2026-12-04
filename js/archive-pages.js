@@ -245,12 +245,47 @@
       .replace(/"/g, '&quot;');
   }
 
-  function batemanSingle(dt, dose, ka, ke) {
-    if (dt <= 0 || dose <= 0) return 0;
-    if (Math.abs(ka - ke) < 1e-4) return dose * ((dt * Math.exp(-ke * dt)) / ((1 / ke) * Math.exp(-1)));
-    var tmax = Math.log(ka / ke) / (ka - ke);
-    var p = Math.exp(-ke * tmax) - Math.exp(-ka * tmax);
-    return p > 0 ? Math.max(0, dose * ((Math.exp(-ke * dt) - Math.exp(-ka * dt)) / p)) : 0;
+  /* Exact Piru PKModel equations (Shared/Engines/PKModel.swift):
+     - fractionRemainingInBody: gut + central compartment (used by BodyLevelsManager & ActiveSubstanceCalculator)
+     - hoursUntilRemaining: bisection solving F(t) == activeFloor (0.03)
+     - defaultKa: 4 * ke when duration/Tmax is absent */
+  var PIRU_ACTIVE_FLOOR = 0.03;
+
+  function piruKe(hlHours) {
+    return Math.LN2 / Math.max(0.05, hlHours || 5.0);
+  }
+
+  function piruKa(sub, ke) {
+    return (sub && Number(sub.ka) > 0) ? Number(sub.ka) : (4 * ke);
+  }
+
+  function piruFractionRemaining(dtHours, ka, ke) {
+    if (dtHours < 0) return 0;
+    if (dtHours === 0 || ka <= 0 || ke <= 0) return 1;
+    if (Math.abs(ka - ke) < 1e-10) {
+      return Math.min(1, Math.max(0, (1 + ke * dtHours) * Math.exp(-ke * dtHours)));
+    }
+    var raw = (ka * Math.exp(-ke * dtHours) - ke * Math.exp(-ka * dtHours)) / (ka - ke);
+    return Math.min(1, Math.max(0, raw));
+  }
+
+  function piruHoursUntilRemaining(floor, ka, ke) {
+    if (ke <= 0 || ka <= 0 || floor <= 0 || floor >= 1) return null;
+    var lo = 0;
+    var hi = Math.LN2 / ke;
+    var doublings = 0;
+    while (piruFractionRemaining(hi, ka, ke) > floor) {
+      lo = hi;
+      hi *= 2;
+      doublings++;
+      if (doublings > 60) return null;
+    }
+    for (var i = 0; i < 60 && (hi - lo) > (0.5 / 60); i++) {
+      var mid = (lo + hi) / 2;
+      if (piruFractionRemaining(mid, ka, ke) > floor) lo = mid;
+      else hi = mid;
+    }
+    return hi;
   }
 
   function parseTakenMs(raw) {
@@ -268,15 +303,23 @@
   }
 
   function fmtAgo(hours) {
-    if (hours < 1) return Math.max(1, Math.round(hours * 60)) + 'm ago';
-    if (hours < 48) return Math.round(hours) + 'h ago';
-    return Math.round(hours / 24) + 'd ago';
+    if (hours < (1 / 60)) return 'just now';
+    if (hours < 1) return Math.floor(hours * 60) + 'm ago';
+    if (hours < 24) return Math.floor(hours) + 'h ago';
+    return Math.floor(hours / 24) + 'd ago';
   }
 
-  function fmtUntil(ms) {
+  function fmtUntil(ms, nowMs) {
     var d = new Date(ms);
-    var wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
-    return wd + ', ' + formatTime12(d.getHours(), d.getMinutes());
+    var nowD = new Date(nowMs || Date.now());
+    if (d.getFullYear() === nowD.getFullYear() && d.getMonth() === nowD.getMonth() && d.getDate() === nowD.getDate()) {
+      return formatTime12(d.getHours(), d.getMinutes());
+    }
+    if ((ms - nowD.getTime()) < 6 * 86400000) {
+      var wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
+      return wd + ', ' + formatTime12(d.getHours(), d.getMinutes());
+    }
+    return d.getDate() + ' ' + MONTH_SHORT[d.getMonth()];
   }
 
   function initMedsArchive() {
@@ -334,22 +377,29 @@
       var plotSpanMs = Math.max(3600000, plotEndMs - plotStartMs);
 
       var tracks = curveSubs.map(function (s) {
-        var sLogs = parsedLogs.filter(function (l) { return l.subId === s.id && l.ms >= plotStartMs - 72 * 3600000 && l.ms <= plotEndMs; });
-        if (!sLogs.some(function (l) { return l.ms >= plotStartMs; })) return null;
-        var ka = s.ka || 2.0, ke = Math.LN2 / Math.max(0.25, s.halfLifeHours || 5.0);
-        var samples = 120, pts = [], maxV = 0;
+        if (!(Number(s.halfLifeHours) > 0)) return null;
+        var sLogs = parsedLogs.filter(function (l) { return l.subId === s.id && l.ms <= plotEndMs; });
+        var windowDoseCount = sLogs.filter(function (l) { return l.ms >= plotStartMs; }).length;
+        if (!sLogs.length) return null;
+        var ke = piruKe(s.halfLifeHours);
+        var ka = piruKa(s, ke);
+        var samples = 160, pts = [], maxV = 0;
         for (var i = 0; i <= samples; i++) {
           var tMs = plotStartMs + (plotSpanMs * i) / samples;
           var v = 0;
           for (var j = 0; j < sLogs.length; j++) {
-            var dtH = (tMs - sLogs[j].ms) / 3600000;
-            if (dtH > 0 && dtH < 120) v += batemanSingle(dtH, sLogs[j].amount, ka, ke);
+            if (tMs >= sLogs[j].ms) {
+              var dtH = (tMs - sLogs[j].ms) / 3600000;
+              v += sLogs[j].amount * piruFractionRemaining(dtH, ka, ke);
+            }
           }
           if (v > maxV) maxV = v;
           pts.push({ tMs: tMs, v: v });
         }
-        return maxV > 0.01 ? { sub: s, pts: pts, maxV: maxV } : null;
-      }).filter(Boolean);
+        return maxV > 0 ? { sub: s, pts: pts, maxV: maxV, doseCount: windowDoseCount } : null;
+      }).filter(Boolean).sort(function (a, b) {
+        return a.doseCount !== b.doseCount ? (b.doseCount - a.doseCount) : (b.maxV - a.maxV);
+      });
 
       var levelsHtml = '';
       if (tracks.length) {
@@ -385,38 +435,36 @@
         levelsHtml = '<div class="log-empty">no modeled levels logged in this window yet.</div>';
       }
 
-      // 2. Modeled as Active right now
+      // 2. Modeled as Active right now (exact Piru ActiveSubstanceCalculator: fractionRemainingInBody + activeFloor = 0.03)
       var activeCards = curveSubs.map(function (s) {
-        var ka = s.ka || 2.0, hl = s.halfLifeHours || 5.0, ke = Math.LN2 / Math.max(0.25, hl);
-        var recent = parsedLogs.filter(function (l) {
-          var dtH = (nowMs - l.ms) / 3600000;
-          return l.subId === s.id && dtH >= 0 && dtH <= Math.max(24, hl * 9);
-        }).reverse();
+        if (!(Number(s.halfLifeHours) > 0)) return null;
+        var ke = piruKe(s.halfLifeHours);
+        var ka = piruKa(s, ke);
+        var untilHoursPerDose = piruHoursUntilRemaining(PIRU_ACTIVE_FLOOR, ka, ke);
+        var recent = parsedLogs.filter(function (l) { return l.subId === s.id && l.ms <= nowMs; }).reverse();
         if (!recent.length) return null;
 
-        var contrib = [], totalActive = 0, totalDose = 0;
+        var contrib = [], totalActive = 0, totalDose = 0, clearMs = null;
         recent.forEach(function (l) {
           var dtH = (nowMs - l.ms) / 3600000;
-          var rem = batemanSingle(dtH, l.amount, ka, ke);
-          if (rem >= Math.max(0.05, l.amount * 0.015)) {
+          var frac = piruFractionRemaining(dtH, ka, ke);
+          if (frac > PIRU_ACTIVE_FLOOR) {
+            var rem = l.amount * frac;
             totalActive += rem;
             totalDose += l.amount;
+            if (untilHoursPerDose !== null) {
+              var doseClear = l.ms + untilHoursPerDose * 3600000;
+              if (clearMs === null || doseClear > clearMs) clearMs = doseClear;
+            }
             contrib.push({ log: l, rem: rem, dtH: dtH });
           }
         });
         if (!contrib.length || totalDose <= 0) return null;
 
-        var clearMs = nowMs, thresh = totalDose * 0.02;
-        for (var hStep = 0.5; hStep <= hl * 10; hStep += 0.5) {
-          var probeMs = nowMs + hStep * 3600000;
-          var sum = 0;
-          contrib.forEach(function (c) { sum += batemanSingle((probeMs - c.log.ms) / 3600000, c.log.amount, ka, ke); });
-          clearMs = probeMs;
-          if (sum <= thresh) break;
-        }
-        var pct = Math.min(100, Math.max(1, Math.round((totalActive / totalDose) * 100)));
-        return { sub: s, activeAmt: totalActive, totalDose: totalDose, pct: pct, lastAgoH: contrib[0].dtH, clearMs: clearMs, contrib: contrib.slice(0, 4) };
-      }).filter(Boolean).sort(function (a, b) { return b.pct - a.pct; });
+        var remainingRatio = totalActive / totalDose;
+        var pct = Math.min(100, Math.max(0, Math.round(remainingRatio * 100)));
+        return { sub: s, activeAmt: totalActive, totalDose: totalDose, remainingRatio: remainingRatio, pct: pct, lastAgoH: contrib[0].dtH, clearMs: clearMs, contrib: contrib.slice(0, 6) };
+      }).filter(Boolean).sort(function (a, b) { return b.remainingRatio - a.remainingRatio; });
 
       var activeHtml = activeCards.length
         ? activeCards.map(function (c) {
@@ -426,13 +474,14 @@
                   return '<div class="active-med-dose-line"><span>' + escHtml(fmtAmt(d.log.amount) + ' ' + c.sub.unit) + '</span><span>' + escHtml(shortD) + '</span><span style="color:' + escHtml(c.sub.color) + ';">' + escHtml(fmtAmt(d.rem) + ' ' + c.sub.unit + ' left') + '</span></div>';
                 }).join('') + '</div>'
               : '';
+            var subLine = c.clearMs !== null ? (fmtAgo(c.lastAgoH) + ' · active until ' + fmtUntil(c.clearMs, nowMs)) : fmtAgo(c.lastAgoH);
             return '<div class="active-med-item">' +
               '<div class="active-med-top">' +
                 '<span class="active-med-name"><span class="tab-dot" style="background:' + escHtml(c.sub.color) + '"></span>' + escHtml(c.sub.name) + '</span>' +
                 '<span class="active-med-val" style="color:' + escHtml(c.sub.color) + ';">' + escHtml(fmtAmt(c.activeAmt) + ' ' + c.sub.unit) + '</span>' +
               '</div>' +
               '<div class="active-med-sub">' +
-                '<span>' + escHtml(fmtAgo(c.lastAgoH) + ' · active until ' + fmtUntil(c.clearMs)) + '</span>' +
+                '<span>' + escHtml(subLine) + '</span>' +
                 '<span>' + c.pct + '% of ' + escHtml(fmtAmt(c.totalDose) + ' ' + c.sub.unit) + ' left</span>' +
               '</div>' +
               '<div class="active-med-bar"><div class="active-med-bar-fill" style="width:' + c.pct + '%;background:' + escHtml(c.sub.color) + ';"></div></div>' +
@@ -485,9 +534,9 @@
           }).join('')
         : '<div class="log-empty">no intakes logged in this range.</div>';
 
-      // 5. Active together (co-exposure overlap)
+      // 5. Active together (co-exposure overlap using exact Piru activeFloor = 0.03)
       var activeCurvesInRange = curveSubs.filter(function (s) {
-        return rangeLogs.some(function (l) { return l.subId === s.id; });
+        return Number(s.halfLifeHours) > 0 && parsedLogs.some(function (l) { return l.subId === s.id && l.ms <= nowMs; });
       });
       var coPairs = [];
       if (activeCurvesInRange.length >= 2) {
@@ -495,20 +544,22 @@
         var stepMs = stepHours * 3600000;
         var logsBySid = {};
         activeCurvesInRange.forEach(function (s) {
-          logsBySid[s.id] = parsedLogs.filter(function (l) { return l.subId === s.id && l.ms >= startMs - 72 * 3600000 && l.ms <= nowMs; });
+          logsBySid[s.id] = parsedLogs.filter(function (l) { return l.subId === s.id && l.ms <= nowMs; });
         });
         var pairHours = {};
         for (var t = startMs; t <= nowMs; t += stepMs) {
           var onNow = [];
           for (var ci = 0; ci < activeCurvesInRange.length; ci++) {
             var cs = activeCurvesInRange[ci], cLogs = logsBySid[cs.id];
-            var cka = cs.ka || 2.0, cke = Math.LN2 / Math.max(0.25, cs.halfLifeHours || 5.0);
-            var vSum = 0;
+            var cke = piruKe(cs.halfLifeHours), cka = piruKa(cs, cke);
+            var isActiveAtT = false;
             for (var li = 0; li < cLogs.length; li++) {
-              var dt = (t - cLogs[li].ms) / 3600000;
-              if (dt > 0 && dt < 96) vSum += batemanSingle(dt, cLogs[li].amount, cka, cke);
+              if (t >= cLogs[li].ms && piruFractionRemaining((t - cLogs[li].ms) / 3600000, cka, cke) > PIRU_ACTIVE_FLOOR) {
+                isActiveAtT = true;
+                break;
+              }
             }
-            if (vSum >= Math.max(0.1, (cs.defaultAmount || 50) * 0.03)) onNow.push(cs);
+            if (isActiveAtT) onNow.push(cs);
           }
           for (var a = 0; a < onNow.length; a++) {
             for (var b = a + 1; b < onNow.length; b++) {

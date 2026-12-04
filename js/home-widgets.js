@@ -131,11 +131,15 @@
 
   function renderNotes(notes, totalCount) {
     var feed = document.getElementById('logs-feed');
+    var recentEl = document.getElementById('logs-recent-label');
     var countEl = document.getElementById('logs-count');
     if (!feed) return;
 
     feed.textContent = '';
     var shown = (notes || []).slice(0, HOME_LOGS_LIMIT);
+    var total = typeof totalCount === 'number' ? totalCount : shown.length;
+
+    if (recentEl) recentEl.textContent = 'recent (' + shown.length + ')';
 
     if (!shown.length) {
       var empty = document.createElement('div');
@@ -181,11 +185,7 @@
     });
 
     if (countEl) {
-      var total = typeof totalCount === 'number' ? totalCount : shown.length;
-      countEl.textContent =
-        total > shown.length
-          ? 'latest ' + shown.length + ' of ' + total
-          : pad2(shown.length) + (shown.length === 1 ? ' entry' : ' entries');
+      countEl.textContent = total + (total === 1 ? ' entry' : ' entries');
     }
   }
 
@@ -325,24 +325,23 @@
      3. INTAKE WIDGET (Today PK Curve + Monday-Sunday Weekly Bars)
      ------------------------------------------------------------------------ */
 
+  /* Exact Piru PKModel.concentration (Shared/Engines/PKModel.swift):
+     A(t) = D * (ka / (ka - ke)) * (e^(-ke*t) - e^(-ka*t)) */
   function batemanSingle(dtHours, dose, ka, ke) {
-    if (dtHours <= 0 || dose <= 0) return 0;
-    if (Math.abs(ka - ke) < 1e-4) {
-      var peakDeg = (1 / ke) * Math.exp(-1);
-      return dose * ((dtHours * Math.exp(-ke * dtHours)) / peakDeg);
+    if (dtHours < 0 || dose <= 0 || ka <= 0 || ke <= 0) return 0;
+    if (Math.abs(ka - ke) < 1e-10) {
+      return Math.max(0, dose * ke * dtHours * Math.exp(-ke * dtHours));
     }
-    var tmax = Math.log(ka / ke) / (ka - ke);
-    var peakNorm = Math.exp(-ke * tmax) - Math.exp(-ka * tmax);
-    if (peakNorm <= 0) return 0;
-    return Math.max(0, dose * ((Math.exp(-ke * dtHours) - Math.exp(-ka * dtHours)) / peakNorm));
+    return Math.max(0, dose * (ka / (ka - ke)) * (Math.exp(-ke * dtHours) - Math.exp(-ka * dtHours)));
   }
 
   function evaluateCurve(tHour, doses, ka, halfLifeHours) {
-    var ke = Math.LN2 / Math.max(0.25, halfLifeHours);
+    var ke = Math.LN2 / Math.max(0.05, halfLifeHours || 5.0);
+    var effKa = (ka && ka > 0) ? ka : (4 * ke);
     var total = 0;
     for (var i = 0; i < doses.length; i++) {
       var dt = tHour - doses[i].hour;
-      if (dt > 0) total += batemanSingle(dt, doses[i].amount, ka, ke);
+      if (dt >= 0) total += batemanSingle(dt, doses[i].amount, effKa, ke);
     }
     return total;
   }
@@ -382,14 +381,16 @@
       if (sub.type === 'curve') {
         if (rawDoses.length) {
           var totalAmt = Math.round(rawDoses.reduce(function (a, d) { return a + d.amount; }, 0) * 100) / 100;
+          var hlH = sub.halfLifeHours || 5.0;
+          var defKa = 4 * (Math.LN2 / Math.max(0.05, hlH));
           activeCurves.push({
             id: sub.id,
             name: sub.name,
             kind: 'curve',
             unit: sub.unit,
             color: sub.color,
-            ka: sub.ka || 2.0,
-            halfLifeHours: sub.halfLifeHours || 5.0,
+            ka: sub.ka || defKa,
+            halfLifeHours: hlH,
             doses: rawDoses,
             totalAmt: totalAmt
           });

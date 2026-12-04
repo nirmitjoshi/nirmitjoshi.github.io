@@ -55,7 +55,7 @@ permalink: /
     <div class="pbox-footer">
       <span class="pbox-footer-left">
         <span class="status-square" aria-hidden="true"></span>
-        <span>recent marginalia</span>
+        <span id="logs-recent-label">recent (0)</span>
       </span>
       <span id="logs-count">0 entries</span>
     </div>
