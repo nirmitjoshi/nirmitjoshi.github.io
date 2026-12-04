@@ -1,6 +1,6 @@
 source: "."
 destination: _site
-ignore: [help]
+ignore: [help, scripts, worker]
 template_extensions:
   - md
   - liquid
@@ -8,7 +8,7 @@ template_extensions:
 site:
   title: "Nirmit's Blog"
   description: "Nirmit's Blog"
-  base_url: "https://nirmitjoshi.github.io"
+  base_url: "https://nirmitjoshi.com"
 
 pages:
   default:

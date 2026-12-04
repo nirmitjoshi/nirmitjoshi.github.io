@@ -2,9 +2,12 @@ document.addEventListener('DOMContentLoaded', function() {
   var codeBlocks = document.querySelectorAll('pre');
   
   codeBlocks.forEach(function(block) {
-    if (block.querySelector('.copy-btn')) return;
-    
-    block.style.position = 'relative';
+    if (block.parentNode && block.parentNode.classList && block.parentNode.classList.contains('code-block')) return;
+
+    var wrapper = document.createElement('div');
+    wrapper.className = 'code-block';
+    block.parentNode.insertBefore(wrapper, block);
+    wrapper.appendChild(block);
     
     var defaultIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><rect x="9" y="9" width="13" height="13" rx="0" ry="0"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
     var successIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><polyline points="20 6 9 17 4 12"></polyline></svg>';
@@ -72,6 +75,6 @@ document.addEventListener('DOMContentLoaded', function() {
       copyText();
     };
     
-    block.appendChild(copyBtn);
+    wrapper.appendChild(copyBtn);
   });
 });

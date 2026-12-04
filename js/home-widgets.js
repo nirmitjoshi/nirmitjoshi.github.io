@@ -1,0 +1,784 @@
+/* ==========================================================================
+   Public Blog Homepage Widgets:
+     1. Logs / Quotes (capped at HOME_LOGS_LIMIT, dd-mm-yyyy HH:MM, strict wrapping)
+     2. Music Player (Spotify via Worker, horizontal marquee, vinyl fallback art)
+     3. Daily Intake (Today PK curve + Mon-Sun bars)
+   ========================================================================== */
+
+(function () {
+  'use strict';
+
+  var HOME_LOGS_LIMIT = 6;
+  var params = new URLSearchParams(window.location.search);
+
+  // Set apiBase once deployed (e.g. 'https://api.nirmitjoshi.com').
+  // In local preview (scripts/preview.py), '/api/public' is auto-detected.
+  var apiBase = (params.get('api') || '').replace(/\/+$/, '');
+  var tzOffsetMin = -new Date().getTimezoneOffset();
+
+  var CONFIG = {
+    apiBase: apiBase,
+    notesApiUrl: params.get('notes_api') || (apiBase ? apiBase + '/public/notes?limit=' + HOME_LOGS_LIMIT : ''),
+    intakeApiUrl: params.get('intake_api') || (apiBase ? apiBase + '/public/intakes?tz=' + tzOffsetMin : ''),
+    musicApiUrl: params.get('music_api') || (apiBase ? apiBase + '/public/music' : ''),
+    musicPollMs: 30000
+  };
+
+  /* ------------------------------------------------------------------------
+     PERMANENT FALLBACK ALBUM ART
+     ------------------------------------------------------------------------ */
+
+  var FALLBACK_ALBUM_ART =
+    'data:image/svg+xml;utf8,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">' +
+        '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0%" stop-color="#ebd0ea"/>' +
+        '<stop offset="55%" stop-color="#d5c6e3"/>' +
+        '<stop offset="100%" stop-color="#b45372"/>' +
+        '</linearGradient></defs>' +
+        '<rect width="120" height="120" fill="url(#g)"/>' +
+        '<circle cx="60" cy="60" r="38" fill="none" stroke="#32223c" stroke-width="1.5" opacity="0.5"/>' +
+        '<circle cx="60" cy="60" r="26" fill="none" stroke="#32223c" stroke-width="0.9" opacity="0.28"/>' +
+        '<circle cx="60" cy="60" r="14" fill="#faf4f8" stroke="#32223c" stroke-width="1.5"/>' +
+        '<circle cx="60" cy="60" r="3.6" fill="#b45372"/>' +
+        '<path d="M16 20h18M16 26h11" stroke="#32223c" stroke-width="1.6" opacity="0.45"/>' +
+      '</svg>'
+    );
+
+  /* ------------------------------------------------------------------------
+     Helpers
+     ------------------------------------------------------------------------ */
+
+  function pad2(n) {
+    return n < 10 ? '0' + n : '' + n;
+  }
+
+  // Strictly dd-mm-yyyy h:mm AM/PM
+  function formatTime12FromHM(h, m) {
+    var period = h >= 12 ? 'PM' : 'AM';
+    var h12 = h % 12;
+    if (h12 === 0) h12 = 12;
+    return h12 + ':' + pad2(m) + ' ' + period;
+  }
+
+  function formatDateDMY(raw) {
+    if (!raw) return '';
+    var d = new Date(raw);
+    if (isNaN(d.getTime())) return String(raw);
+    return (
+      pad2(d.getDate()) + '-' + pad2(d.getMonth() + 1) + '-' + d.getFullYear() +
+      ' ' + formatTime12FromHM(d.getHours(), d.getMinutes())
+    );
+  }
+
+  function formatRelativeUnix(unixSeconds) {
+    var diff = Math.max(0, Math.floor(Date.now() / 1000) - Number(unixSeconds));
+    if (diff < 60) return 'just now';
+    if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+    if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+    return Math.floor(diff / 86400) + 'd ago';
+  }
+
+  function parseTimeToHours(hhmm) {
+    var parts = String(hhmm).split(':');
+    return (parseInt(parts[0], 10) || 0) + (parseInt(parts[1], 10) || 0) / 60;
+  }
+
+  function formatHoursTo12(hours) {
+    var totalMins = Math.round(hours * 60) % (24 * 60);
+    if (totalMins < 0) totalMins += 24 * 60;
+    return formatTime12FromHM(Math.floor(totalMins / 60), totalMins % 60);
+  }
+
+  function formatHHMMTo12(hhmm) {
+    var p = String(hhmm || '').split(':');
+    if (p.length < 2) return hhmm;
+    return formatTime12FromHM(parseInt(p[0], 10) || 0, parseInt(p[1], 10) || 0);
+  }
+
+  function appendTextWithLinks(parent, text) {
+    var urlRegex = /(https?:\/\/[^\s]+)/g;
+    var lastIndex = 0;
+    var match;
+    while ((match = urlRegex.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        parent.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+      }
+      var rawUrl = match[0];
+      var trailing = '';
+      while (/[).,!?:;]$/.test(rawUrl)) {
+        trailing = rawUrl.slice(-1) + trailing;
+        rawUrl = rawUrl.slice(0, -1);
+      }
+      var a = document.createElement('a');
+      a.href = rawUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = rawUrl.replace(/^https?:\/\//, '');
+      parent.appendChild(a);
+      if (trailing) parent.appendChild(document.createTextNode(trailing));
+      lastIndex = match.index + match[0].length;
+    }
+    if (lastIndex < text.length) {
+      parent.appendChild(document.createTextNode(text.slice(lastIndex)));
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     1. LOGS / QUOTES WIDGET (Capped at HOME_LOGS_LIMIT)
+     ------------------------------------------------------------------------ */
+
+  function renderNotes(notes, totalCount) {
+    var feed = document.getElementById('logs-feed');
+    var countEl = document.getElementById('logs-count');
+    if (!feed) return;
+
+    feed.textContent = '';
+    var shown = (notes || []).slice(0, HOME_LOGS_LIMIT);
+
+    if (!shown.length) {
+      var empty = document.createElement('div');
+      empty.className = 'log-empty';
+      empty.textContent = 'no entries yet.';
+      feed.appendChild(empty);
+      if (countEl) countEl.textContent = '0 entries';
+      return;
+    }
+
+    shown.forEach(function (note) {
+      var item = document.createElement('div');
+      item.className = 'log-item';
+
+      var p = document.createElement('p');
+      p.className = 'log-line';
+
+      var prefix = document.createElement('span');
+      prefix.className = 'log-prefix';
+
+      var glyph = document.createElement('span');
+      glyph.className = 'log-glyph';
+      glyph.textContent = '$';
+      prefix.appendChild(glyph);
+      prefix.appendChild(document.createTextNode(formatDateDMY(note.created_at)));
+
+      var body = document.createElement('span');
+      body.className = 'log-text';
+      appendTextWithLinks(body, note.text || '');
+
+      p.appendChild(prefix);
+      p.appendChild(body);
+      item.appendChild(p);
+
+      if (note.source) {
+        var src = document.createElement('span');
+        src.className = 'log-source';
+        src.textContent = '— ' + note.source;
+        item.appendChild(src);
+      }
+
+      feed.appendChild(item);
+    });
+
+    if (countEl) {
+      var total = typeof totalCount === 'number' ? totalCount : shown.length;
+      countEl.textContent =
+        total > shown.length
+          ? 'latest ' + shown.length + ' of ' + total
+          : pad2(shown.length) + (shown.length === 1 ? ' entry' : ' entries');
+    }
+  }
+
+  function initNotes() {
+    var url = CONFIG.notesApiUrl || '/api/public/notes?limit=' + HOME_LOGS_LIMIT;
+    fetch(url, { headers: { Accept: 'application/json' } })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        var list = Array.isArray(data) ? data : data.notes || [];
+        renderNotes(list, typeof data.total === 'number' ? data.total : list.length);
+      })
+      .catch(function () {
+        renderNotes([], 0);
+      });
+  }
+
+  /* ------------------------------------------------------------------------
+     2. MUSIC WIDGET (Spotify via Worker + Horizontal Marquee + Vinyl Fallback)
+     ------------------------------------------------------------------------ */
+
+  function updateTrackMarquee() {
+    var viewport = document.getElementById('music-track-viewport');
+    var trackEl = document.getElementById('music-track');
+    if (!viewport || !trackEl) return;
+
+    trackEl.classList.remove('is-scrolling');
+    viewport.classList.remove('is-overflowing');
+    trackEl.style.removeProperty('--marquee-dist');
+    trackEl.style.removeProperty('--marquee-duration');
+
+    var overflow = Math.ceil(trackEl.scrollWidth - viewport.clientWidth);
+    if (overflow > 4) {
+      var travel = overflow + 14;
+      var duration = Math.max(7, Math.min(22, travel / 24 + 4.5));
+      trackEl.style.setProperty('--marquee-dist', '-' + travel + 'px');
+      trackEl.style.setProperty('--marquee-duration', duration.toFixed(1) + 's');
+      viewport.classList.add('is-overflowing');
+      void trackEl.offsetWidth;
+      trackEl.classList.add('is-scrolling');
+    }
+  }
+
+  function renderTrack(track) {
+    var coverWrap = document.getElementById('music-cover-wrap');
+    var trackEl = document.getElementById('music-track');
+    var artistEl = document.getElementById('music-artist');
+    var albumEl = document.getElementById('music-album');
+    var stateEl = document.getElementById('music-state');
+    var stateText = document.getElementById('music-state-text');
+    var timeEl = document.getElementById('music-time');
+    var profileLink = document.getElementById('music-profile-link');
+
+    if (!trackEl || !coverWrap) return;
+
+    coverWrap.textContent = '';
+    var img = document.createElement('img');
+    img.className = 'music-cover';
+    img.src = track.image || FALLBACK_ALBUM_ART;
+    img.alt = (track.album || track.title || 'Album') + ' cover';
+    img.loading = 'lazy';
+    img.onerror = function () {
+      if (img.src !== FALLBACK_ALBUM_ART) img.src = FALLBACK_ALBUM_ART;
+    };
+    coverWrap.appendChild(img);
+
+    trackEl.textContent = track.title || 'Not playing';
+    trackEl.href = track.url || 'https://open.spotify.com';
+    if (profileLink && track.url) profileLink.href = track.url;
+    if (artistEl) artistEl.textContent = track.artist || '';
+    if (albumEl) albumEl.textContent = track.album || '';
+
+    requestAnimationFrame(updateTrackMarquee);
+
+    if (stateEl && stateText) {
+      if (track.nowPlaying) {
+        stateEl.classList.add('is-live');
+        stateText.textContent = 'now playing';
+      } else {
+        stateEl.classList.remove('is-live');
+        stateText.textContent = 'last played';
+      }
+    }
+
+    if (timeEl) {
+      timeEl.textContent = track.relativeTime || '';
+    }
+  }
+
+  function fetchSpotifyFromWorker(url, onFailure) {
+    fetch(url, { headers: { Accept: 'application/json' } })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (track) {
+        if (!track || !track.title) throw new Error('Empty track');
+        renderTrack({
+          title: track.title,
+          artist: track.artist,
+          album: track.album || '',
+          url: track.url || 'https://open.spotify.com',
+          image: track.image || FALLBACK_ALBUM_ART,
+          nowPlaying: Boolean(track.nowPlaying),
+          relativeTime: track.nowPlaying
+            ? 'live'
+            : (track.relativeTime || (track.playedAt ? formatRelativeUnix(track.playedAt) : ''))
+        });
+      })
+      .catch(function () {
+        if (onFailure) onFailure();
+      });
+  }
+
+  function renderIdleMusic() {
+    renderTrack({
+      title: 'Nothing playing',
+      artist: 'Spotify',
+      album: '',
+      url: 'https://open.spotify.com',
+      image: FALLBACK_ALBUM_ART,
+      nowPlaying: false,
+      relativeTime: ''
+    });
+  }
+
+  function initMusic() {
+    var url = CONFIG.musicApiUrl || '/api/public/music';
+
+    fetchSpotifyFromWorker(url, renderIdleMusic);
+    setInterval(function () { fetchSpotifyFromWorker(url); }, CONFIG.musicPollMs);
+  }
+
+  /* ------------------------------------------------------------------------
+     3. INTAKE WIDGET (Today PK Curve + Monday-Sunday Weekly Bars)
+     ------------------------------------------------------------------------ */
+
+  function batemanSingle(dtHours, dose, ka, ke) {
+    if (dtHours <= 0 || dose <= 0) return 0;
+    if (Math.abs(ka - ke) < 1e-4) {
+      var peakDeg = (1 / ke) * Math.exp(-1);
+      return dose * ((dtHours * Math.exp(-ke * dtHours)) / peakDeg);
+    }
+    var tmax = Math.log(ka / ke) / (ka - ke);
+    var peakNorm = Math.exp(-ke * tmax) - Math.exp(-ka * tmax);
+    if (peakNorm <= 0) return 0;
+    return Math.max(0, dose * ((Math.exp(-ke * dtHours) - Math.exp(-ka * dtHours)) / peakNorm));
+  }
+
+  function evaluateCurve(tHour, doses, ka, halfLifeHours) {
+    var ke = Math.LN2 / Math.max(0.25, halfLifeHours);
+    var total = 0;
+    for (var i = 0; i < doses.length; i++) {
+      var dt = tHour - doses[i].hour;
+      if (dt > 0) total += batemanSingle(dt, doses[i].amount, ka, ke);
+    }
+    return total;
+  }
+
+  function classifyPhase(value, slope, peakVal) {
+    if (peakVal <= 0 || value < peakVal * 0.05) return 'baseline';
+    if (value >= peakVal * 0.78) return 'peak';
+    return slope >= 0 ? 'onset' : 'offset';
+  }
+
+  function initIntakeWidget(dataset) {
+    var chartEl = document.getElementById('intake-chart');
+    var legendEl = document.getElementById('intake-legend');
+    var readoutEl = document.getElementById('intake-readout');
+    var headingEl = document.getElementById('intake-heading');
+    var statLeftEl = document.getElementById('intake-stat-left');
+    var statRightEl = document.getElementById('intake-stat-right');
+
+    if (!chartEl) return;
+    if (headingEl) headingEl.textContent = 'intake · today';
+
+    var substancesList = (dataset && Array.isArray(dataset.substances)) ? dataset.substances : [];
+    var svgNS = 'http://www.w3.org/2000/svg';
+    var todayIdx = (dataset && typeof dataset.todayWeekdayIndex === 'number')
+      ? dataset.todayWeekdayIndex
+      : ((new Date().getDay() + 6) % 7);
+
+    var activeCurves = [];
+    var activeBars = [];
+
+    substancesList.forEach(function (sub) {
+      var rawDoses = (sub.doses || [])
+        .map(function (d) { return { time: d.time, hour: parseTimeToHours(d.time), amount: Number(d.amount) || 0 }; })
+        .filter(function (d) { return d.amount > 0; })
+        .sort(function (a, b) { return a.hour - b.hour; });
+
+      if (sub.type === 'curve') {
+        if (rawDoses.length) {
+          var totalAmt = Math.round(rawDoses.reduce(function (a, d) { return a + d.amount; }, 0) * 100) / 100;
+          activeCurves.push({
+            id: sub.id,
+            name: sub.name,
+            kind: 'curve',
+            unit: sub.unit,
+            color: sub.color,
+            ka: sub.ka || 2.0,
+            halfLifeHours: sub.halfLifeHours || 5.0,
+            doses: rawDoses,
+            totalAmt: totalAmt
+          });
+        }
+      } else {
+        var todayVal = rawDoses.length
+          ? Math.round(rawDoses.reduce(function (a, d) { return a + d.amount; }, 0) * 100) / 100
+          : ((sub.values && sub.values[todayIdx]) ? Number(sub.values[todayIdx]) : 0);
+        if (todayVal > 0) {
+          var barDoses = rawDoses.length ? rawDoses : [{ time: '13:00', hour: 13.0, amount: todayVal }];
+          activeBars.push({
+            id: sub.id,
+            name: sub.name,
+            kind: 'bar',
+            unit: sub.unit,
+            color: sub.color,
+            doses: barDoses,
+            totalAmt: todayVal
+          });
+        }
+      }
+    });
+
+    var allSeries = activeCurves.concat(activeBars);
+
+    function setReadout(leftText, rightValue, badgeText) {
+      if (!readoutEl) return;
+      readoutEl.textContent = '';
+      var l = document.createElement('span');
+      l.textContent = leftText;
+      var rWrap = document.createElement('span');
+      var r = document.createElement('strong');
+      r.textContent = rightValue;
+      rWrap.appendChild(r);
+      if (badgeText) {
+        var b = document.createElement('span');
+        b.className = 'phase-badge';
+        b.textContent = badgeText;
+        rWrap.appendChild(b);
+      }
+      readoutEl.appendChild(l);
+      readoutEl.appendChild(rWrap);
+    }
+
+    var allTodayDoses = [];
+    activeCurves.forEach(function (c) { c.doses.forEach(function (d) { allTodayDoses.push(d); }); });
+    activeBars.forEach(function (b) { b.doses.forEach(function (d) { allTodayDoses.push(d); }); });
+
+    if (!allSeries.length || !allTodayDoses.length) {
+      chartEl.textContent = '';
+      if (legendEl) legendEl.textContent = '';
+      var empty = document.createElement('div');
+      empty.className = 'log-empty';
+      empty.textContent = 'nothing logged today yet.';
+      chartEl.appendChild(empty);
+      setReadout('today', '—', '');
+      if (statLeftEl) statLeftEl.textContent = '1st dose · —';
+      if (statRightEl) statRightEl.textContent = '0 logged today';
+      return;
+    }
+
+    // Shared timeline starting at earliest dose across all curves & bars today
+    var earliestDose = allTodayDoses.reduce(function (minD, d) {
+      return d.hour < minD.hour ? d : minD;
+    }, allTodayDoses[0]);
+
+    var startHour = earliestDose.hour;
+    var spanHours = 14;
+    var endHour = startHour + spanHours;
+    var steps = 96;
+
+    activeCurves.forEach(function (c) {
+      var peak = 0.0001;
+      c.samples = [];
+      for (var i = 0; i <= steps; i++) {
+        var t = startHour + (spanHours * i) / steps;
+        var v = evaluateCurve(t, c.doses, c.ka, c.halfLifeHours);
+        if (v > peak) peak = v;
+        c.samples.push({ t: t, v: v });
+      }
+      c.peak = peak;
+      c.ceiling = peak <= 10 ? Math.ceil(peak / 2) * 2 : Math.ceil(peak / 25) * 25;
+    });
+
+    activeBars.forEach(function (b) {
+      var maxBar = Math.max.apply(null, b.doses.map(function (d) { return d.amount; }).concat([1]));
+      b.ceiling = maxBar <= 10 ? Math.ceil(maxBar / 2) * 2 : Math.ceil(maxBar / 50) * 50;
+    });
+
+    var selectedId = allSeries[0].id;
+    var nowDate = new Date();
+    var currentHour = nowDate.getHours() + nowDate.getMinutes() / 60;
+    var clampedNow = Math.max(startHour, Math.min(endHour, currentHour));
+    var inspectedHour = clampedNow;
+
+    function getSelected() {
+      return allSeries.find(function (s) { return s.id === selectedId; }) || allSeries[0];
+    }
+
+    function renderLegend() {
+      if (!legendEl) return;
+      legendEl.textContent = '';
+      allSeries.forEach(function (itemMeta) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'intake-legend-item' + (itemMeta.id === selectedId ? ' is-active' : '');
+        var dot = document.createElement('span');
+        dot.className = 'tab-dot';
+        dot.style.background = itemMeta.color;
+        btn.appendChild(dot);
+        btn.appendChild(document.createTextNode(itemMeta.name));
+        btn.addEventListener('click', function () {
+          selectedId = itemMeta.id;
+          renderAll();
+        });
+        legendEl.appendChild(btn);
+      });
+    }
+
+    function renderAll() {
+      var sel = getSelected();
+      renderLegend();
+      chartEl.textContent = '';
+
+      var W = 300, H = 166, padL = 30, padR = 8, padT = 10, padB = 24;
+      var plotW = W - padL - padR, plotH = H - padT - padB;
+      var xOf = function (t) { return padL + ((t - startHour) / spanHours) * plotW; };
+      var yOfFrac = function (f) { return padT + plotH - f * plotH; };
+
+      var svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+      svg.setAttribute('class', 'intake-svg');
+
+      // Horizontal guides labeled with the selected substance's real unit scale
+      var yCeil = sel.ceiling || 100;
+      [0, 0.5, 1].forEach(function (frac) {
+        var y = padT + plotH * (1 - frac);
+        var line = document.createElementNS(svgNS, 'line');
+        line.setAttribute('x1', padL); line.setAttribute('x2', W - padR);
+        line.setAttribute('y1', y.toFixed(1)); line.setAttribute('y2', y.toFixed(1));
+        line.setAttribute('stroke', frac === 0 ? '#9c7598' : '#dcc7da');
+        line.setAttribute('stroke-width', frac === 0 ? '1' : '0.85');
+        if (frac > 0) line.setAttribute('stroke-dasharray', '2 3');
+        svg.appendChild(line);
+
+        var lbl = document.createElementNS(svgNS, 'text');
+        lbl.setAttribute('x', padL - 5); lbl.setAttribute('y', (y + 3.5).toFixed(1));
+        lbl.setAttribute('text-anchor', 'end'); lbl.setAttribute('fill', '#8e7a96');
+        lbl.setAttribute('font-family', 'Geist Mono, monospace'); lbl.setAttribute('font-size', '9.2');
+        lbl.textContent = Math.round(yCeil * frac);
+        svg.appendChild(lbl);
+      });
+
+      // 1. Draw vertical bars for non-curve daily meds (e.g. calcium) — NO mg tags on graph
+      activeBars.forEach(function (b) {
+        var isSel = b.id === sel.id;
+        b.doses.forEach(function (d) {
+          if (d.hour < startHour || d.hour > endHour) return;
+          var bx = xOf(d.hour);
+          var bw = isSel ? 11 : 9;
+          var bh = (d.amount / b.ceiling) * plotH * 0.72;
+          var by = padT + plotH - bh;
+
+          var rect = document.createElementNS(svgNS, 'rect');
+          rect.setAttribute('x', (bx - bw / 2).toFixed(1));
+          rect.setAttribute('y', by.toFixed(1));
+          rect.setAttribute('width', bw);
+          rect.setAttribute('height', bh.toFixed(1));
+          rect.setAttribute('fill', b.color);
+          rect.setAttribute('fill-opacity', isSel ? '0.45' : '0.22');
+          rect.setAttribute('stroke', b.color);
+          rect.setAttribute('stroke-width', isSel ? '1.5' : '1');
+          rect.setAttribute('opacity', isSel ? '1' : '0.6');
+          rect.style.cursor = 'pointer';
+          rect.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            selectedId = b.id;
+            renderAll();
+          });
+          svg.appendChild(rect);
+        });
+      });
+
+      // 2. Draw ALL overlapping PK curves (unselected first, selected on top)
+      var orderedCurves = activeCurves.slice().sort(function (a, b) {
+        if (a.id === sel.id) return 1;
+        if (b.id === sel.id) return -1;
+        return 0;
+      });
+
+      orderedCurves.forEach(function (c) {
+        var isSel = c.id === sel.id;
+        var coords = c.samples.map(function (pt) {
+          return xOf(pt.t).toFixed(1) + ',' + yOfFrac(pt.v / c.ceiling).toFixed(1);
+        });
+
+        var area = document.createElementNS(svgNS, 'path');
+        area.setAttribute('d', 'M ' + xOf(startHour).toFixed(1) + ',' + (padT + plotH).toFixed(1) + ' L ' + coords.join(' L ') + ' L ' + xOf(endHour).toFixed(1) + ',' + (padT + plotH).toFixed(1) + ' Z');
+        area.setAttribute('fill', c.color);
+        area.setAttribute('fill-opacity', isSel ? '0.16' : '0.06');
+        svg.appendChild(area);
+
+        var line = document.createElementNS(svgNS, 'path');
+        line.setAttribute('d', 'M ' + coords.join(' L '));
+        line.setAttribute('fill', 'none');
+        line.setAttribute('stroke', c.color);
+        line.setAttribute('stroke-width', isSel ? '2.2' : '1.5');
+        line.setAttribute('stroke-linejoin', 'round');
+        line.setAttribute('opacity', isSel ? '1' : '0.52');
+        svg.appendChild(line);
+
+        // Clean dotted vertical line ONLY where a new subsequent intake is taken on the same PK curve
+        c.doses.forEach(function (d, dIdx) {
+          if (dIdx === 0 || d.hour < startHour || d.hour > endHour) return;
+          var dx = xOf(d.hour);
+          var valAtDose = evaluateCurve(d.hour, c.doses, c.ka, c.halfLifeHours);
+          var dy = yOfFrac(valAtDose / c.ceiling);
+
+          var tick = document.createElementNS(svgNS, 'line');
+          tick.setAttribute('x1', dx.toFixed(1)); tick.setAttribute('x2', dx.toFixed(1));
+          tick.setAttribute('y1', dy.toFixed(1)); tick.setAttribute('y2', (padT + plotH).toFixed(1));
+          tick.setAttribute('stroke', c.color);
+          tick.setAttribute('stroke-width', isSel ? '1.3' : '0.95');
+          tick.setAttribute('stroke-dasharray', '2 2.5');
+          tick.setAttribute('opacity', isSel ? '0.95' : '0.5');
+          svg.appendChild(tick);
+        });
+      });
+
+      // Bottom X-axis time ticks in 12h AM/PM (readable size, no bolding)
+      for (var k = 0; k <= 3; k++) {
+        var tickHour = startHour + (spanHours * k) / 3;
+        var tickText = document.createElementNS(svgNS, 'text');
+        tickText.setAttribute('x', xOf(tickHour).toFixed(1));
+        tickText.setAttribute('y', H - 5);
+        tickText.setAttribute('text-anchor', k === 0 ? 'start' : (k === 3 ? 'end' : 'middle'));
+        tickText.setAttribute('fill', '#8e7a96');
+        tickText.setAttribute('font-weight', '400');
+        tickText.setAttribute('font-family', 'Geist Mono, monospace');
+        tickText.setAttribute('font-size', '9.2');
+        tickText.textContent = formatHoursTo12(tickHour);
+        svg.appendChild(tickText);
+      }
+
+      // Interactive scrub cursor for the SELECTED substance
+      var cursorLine = document.createElementNS(svgNS, 'line');
+      cursorLine.setAttribute('y1', padT); cursorLine.setAttribute('y2', padT + plotH);
+      cursorLine.setAttribute('stroke', '#9c7598'); cursorLine.setAttribute('stroke-width', '1');
+      cursorLine.setAttribute('stroke-dasharray', '2 2');
+      svg.appendChild(cursorLine);
+
+      var cursorDot = document.createElementNS(svgNS, 'rect');
+      cursorDot.setAttribute('width', '6'); cursorDot.setAttribute('height', '6');
+      cursorDot.setAttribute('fill', '#fefafd'); cursorDot.setAttribute('stroke', sel.color); cursorDot.setAttribute('stroke-width', '2');
+      svg.appendChild(cursorDot);
+
+      function updateCursorAt(hour) {
+        var h = Math.max(startHour, Math.min(endHour, hour));
+        inspectedHour = h;
+
+        if (sel.kind === 'curve') {
+          var cx = xOf(h);
+          var val = evaluateCurve(h, sel.doses, sel.ka, sel.halfLifeHours);
+          var nextVal = evaluateCurve(Math.min(endHour, h + 0.08), sel.doses, sel.ka, sel.halfLifeHours);
+          var cy = yOfFrac(val / sel.ceiling);
+          var phase = classifyPhase(val, nextVal - val, sel.peak);
+
+          cursorLine.setAttribute('x1', cx.toFixed(1));
+          cursorLine.setAttribute('x2', cx.toFixed(1));
+          cursorDot.style.display = '';
+          cursorDot.setAttribute('x', (cx - 3).toFixed(1));
+          cursorDot.setAttribute('y', (cy - 3).toFixed(1));
+          setReadout(formatHoursTo12(h) + ' · ' + sel.name, Math.round(val) + ' ' + sel.unit, phase);
+        } else {
+          // Daily bar selected: snap cursor to nearest dose bar or show scrubbed time
+          var nearest = sel.doses.reduce(function (best, d) {
+            return Math.abs(d.hour - h) < Math.abs(best.hour - h) ? d : best;
+          }, sel.doses[0]);
+          var bx = xOf(nearest.hour);
+          var bh = (nearest.amount / sel.ceiling) * plotH * 0.72;
+          var by = padT + plotH - bh;
+          cursorLine.setAttribute('x1', bx.toFixed(1));
+          cursorLine.setAttribute('x2', bx.toFixed(1));
+          cursorDot.style.display = '';
+          cursorDot.setAttribute('x', (bx - 3).toFixed(1));
+          cursorDot.setAttribute('y', (by - 3).toFixed(1));
+          setReadout(formatHHMMTo12(nearest.time) + ' · ' + sel.name, nearest.amount + ' ' + sel.unit, 'logged');
+        }
+      }
+
+      var scrubRect = document.createElementNS(svgNS, 'rect');
+      scrubRect.setAttribute('x', padL); scrubRect.setAttribute('y', padT);
+      scrubRect.setAttribute('width', plotW); scrubRect.setAttribute('height', plotH);
+      scrubRect.setAttribute('fill', 'transparent');
+      scrubRect.style.cursor = 'crosshair';
+
+      function handlePointer(evt) {
+        var rect = svg.getBoundingClientRect();
+        if (!rect.width) return;
+        var clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+        var frac = Math.max(0, Math.min(1, (((clientX - rect.left) / rect.width) * W - padL) / plotW));
+        updateCursorAt(startHour + frac * spanHours);
+      }
+
+      // Clicking directly on SVG picks the closest substance near click point if clicking a bar/curve
+      scrubRect.addEventListener('click', function (evt) {
+        var rect = svg.getBoundingClientRect();
+        if (!rect.width) return;
+        var sx = ((evt.clientX - rect.left) / rect.width) * W;
+        var sy = ((evt.clientY - rect.top) / rect.height) * H;
+        var h = startHour + Math.max(0, Math.min(1, (sx - padL) / plotW)) * spanHours;
+
+        var bestId = sel.id;
+        var bestDist = 14; // px hit tolerance
+        activeBars.forEach(function (b) {
+          b.doses.forEach(function (d) {
+            var dx = Math.abs(xOf(d.hour) - sx);
+            var bh = (d.amount / b.ceiling) * plotH * 0.72;
+            var by = padT + plotH - bh;
+            if (dx < 9 && sy >= by - 4 && sy <= padT + plotH + 2 && dx < bestDist) {
+              bestDist = dx;
+              bestId = b.id;
+            }
+          });
+        });
+        activeCurves.forEach(function (c) {
+          var v = evaluateCurve(h, c.doses, c.ka, c.halfLifeHours);
+          if (v <= 0.5) return;
+          var dy = Math.abs(yOfFrac(v / c.ceiling) - sy);
+          if (dy < bestDist) {
+            bestDist = dy;
+            bestId = c.id;
+          }
+        });
+
+        inspectedHour = h;
+        if (bestId !== selectedId) {
+          selectedId = bestId;
+          renderAll();
+        } else {
+          updateCursorAt(h);
+        }
+      });
+
+      scrubRect.addEventListener('mousemove', handlePointer);
+      scrubRect.addEventListener('touchstart', handlePointer, { passive: true });
+      scrubRect.addEventListener('touchmove', handlePointer, { passive: true });
+      scrubRect.addEventListener('mouseleave', function () { updateCursorAt(clampedNow); });
+      svg.appendChild(scrubRect);
+
+      chartEl.appendChild(svg);
+      updateCursorAt(sel.kind === 'curve' ? inspectedHour : sel.doses[0].hour);
+
+      // Update footer with SELECTED substance's stats
+      if (sel.kind === 'curve') {
+        if (statLeftEl) {
+          statLeftEl.textContent = sel.doses.length > 1
+            ? (sel.doses.length + ' doses · 1st ' + formatHHMMTo12(sel.doses[0].time))
+            : ('1st dose · ' + formatHHMMTo12(sel.doses[0].time));
+        }
+        if (statRightEl) statRightEl.textContent = 't½ ' + sel.halfLifeHours + 'h · ' + sel.totalAmt + ' ' + sel.unit;
+      } else {
+        if (statLeftEl) statLeftEl.textContent = 'taken · ' + sel.doses.map(function (d) { return formatHHMMTo12(d.time); }).join(', ');
+        if (statRightEl) statRightEl.textContent = sel.totalAmt + ' ' + sel.unit + ' today';
+      }
+    }
+
+    renderAll();
+  }
+
+  function initIntake() {
+    var url = CONFIG.intakeApiUrl || '/api/public/intakes?tz=' + tzOffsetMin;
+    fetch(url, { headers: { Accept: 'application/json' } })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        initIntakeWidget(data || { substances: [] });
+      })
+      .catch(function () {
+        initIntakeWidget({ substances: [] });
+      });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    initNotes();
+    initMusic();
+    initIntake();
+    window.addEventListener('resize', updateTrackMarquee);
+  });
+})();

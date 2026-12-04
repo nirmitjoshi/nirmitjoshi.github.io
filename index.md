@@ -4,13 +4,156 @@ description: nirmit's blog
 permalink: /
 ---
 
-I am Nirmit. This blog is where I document my understanding of information theory, low-level systems and life.
+<div class="section-label">
+  <span class="section-num">01</span>
+  <span>about</span>
+  <span class="section-rule" aria-hidden="true"></span>
+</div>
 
-<p>Reach me on <a href="https://x.com/nirmitjoshi_" target="_blank" rel="noopener noreferrer">X</a> (DMs open)</p>
-<p>Links: <a href="https://github.com/nirmitjoshi" target="_blank" rel="noopener noreferrer">GitHub</a> <a href="">Mail</a></p>
+<section class="home-intro">
+  <p>I am Nirmit. This blog is where I document my understanding of information theory, low-level systems and life.</p>
+  <div class="home-links">
+    <a class="chip-link" href="https://x.com/nirmitjoshi_" target="_blank" rel="noopener noreferrer">
+      <span>X / Twitter</span>
+      <svg class="arrow-icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
+    </a>
+    <a class="chip-link" href="https://github.com/nirmitjoshi" target="_blank" rel="noopener noreferrer">
+      <span>GitHub</span>
+      <svg class="arrow-icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
+    </a>
+    <a class="chip-link" href="">
+      <span>Mail</span>
+      <svg class="arrow-icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
+    </a>
+  </div>
+</section>
 
-## Recent Posts
+<div class="section-label">
+  <span class="section-num">02</span>
+  <span>field log</span>
+  <span class="section-rule" aria-hidden="true"></span>
+</div>
+
+<section class="bento-grid" aria-label="Personal dashboard">
+  <!-- Left: Scrollable Logs / Quotes Window -->
+  <div class="pbox pbox--window logs-box">
+    <div class="pbox-header">
+      <span class="pbox-title">
+        <span class="pbox-pip" aria-hidden="true"></span>
+        <span>logs</span>
+      </span>
+      <span class="pbox-actions">
+        <a class="music-ext-link" href="/logs.html">
+          <span>all logs</span>
+          <svg class="arrow-icon arrow-icon--sm" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
+        </a>
+      </span>
+    </div>
+    <div class="logs-scroll" id="logs-feed" tabindex="0" aria-label="Scrollable notes and quotes">
+      <div class="log-loading">loading logs...</div>
+    </div>
+    <div class="pbox-footer">
+      <span class="pbox-footer-left">
+        <span class="status-square" aria-hidden="true"></span>
+        <span>recent marginalia</span>
+      </span>
+      <span id="logs-count">0 entries</span>
+    </div>
+  </div>
+
+  <!-- Right: Spotify Player + Medicine Intake Graph -->
+  <div class="bento-side">
+    <!-- Music Player (Spotify via Worker) -->
+    <div class="pbox pbox--blush music-box">
+      <div class="pbox-header">
+        <span class="pbox-title">
+          <span class="pbox-pip pbox-pip--plus" aria-hidden="true">+</span>
+          <span>listening</span>
+        </span>
+        <span class="pbox-actions">
+          <a class="music-ext-link" id="music-profile-link" href="https://open.spotify.com" target="_blank" rel="noopener noreferrer">
+            <span>spotify</span>
+            <svg class="arrow-icon arrow-icon--sm" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
+          </a>
+        </span>
+      </div>
+      <div class="music-body" id="music-widget">
+        <div class="music-main">
+          <div class="music-cover-wrap" id="music-cover-wrap"></div>
+          <div class="music-info">
+            <div class="music-track-viewport" id="music-track-viewport">
+              <a class="music-track" id="music-track" href="https://open.spotify.com" target="_blank" rel="noopener noreferrer">Loading track…</a>
+            </div>
+            <div class="music-artist" id="music-artist">—</div>
+            <div class="music-album" id="music-album"></div>
+          </div>
+        </div>
+        <div class="music-status-row">
+          <span class="music-state" id="music-state">
+            <span class="eq-bars" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+            </span>
+            <span id="music-state-text">connecting…</span>
+          </span>
+          <span id="music-time"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Daily Intake Graph (Today curve + Mon-Sun weekly bars) -->
+    <div class="pbox pbox--telemetry intake-box">
+      <div class="pbox-header">
+        <span class="pbox-title">
+          <span class="pbox-pip pbox-pip--square" aria-hidden="true"></span>
+          <span id="intake-heading">intake · today</span>
+        </span>
+        <span class="pbox-actions">
+          <a class="music-ext-link" href="/meds.html">
+            <span>history</span>
+            <svg class="arrow-icon arrow-icon--sm" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
+          </a>
+        </span>
+      </div>
+      <div class="intake-body">
+        <div class="intake-chart-wrap" id="intake-chart"></div>
+        <div class="intake-legend" id="intake-legend"></div>
+        <div class="intake-readout" id="intake-readout">
+          <span>inspect timeline</span>
+          <span>—</span>
+        </div>
+      </div>
+      <div class="pbox-footer">
+        <span class="pbox-footer-left">
+          <span class="status-square status-square--iris" aria-hidden="true"></span>
+          <span id="intake-stat-left">—</span>
+        </span>
+        <span id="intake-stat-right">—</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="section-label">
+  <span class="section-num">03</span>
+  <span>writing</span>
+  <span class="section-rule" aria-hidden="true"></span>
+</div>
 
 <ul class="post-list">
-{% for post in collections.posts.pages limit:5 %}<li><a href="{{ post.permalink }}">{{ post.title }}</a> <span class="date">{{ post.published_date | date: "%d %b, %Y" }}</span></li>{% endfor %}
+{% for post in collections.posts.pages limit:5 %}
+  <li>
+    <div class="post-list-main">
+      <a href="{{ post.permalink }}">{{ post.title }}</a>
+      {% if post.description %}<span class="post-desc">{{ post.description }}</span>{% endif %}
+    </div>
+    <span class="date">{{ post.published_date | date: "%d %b, %Y" }}</span>
+  </li>
+{% endfor %}
 </ul>
+
+<p class="posts-more">
+  <a class="inline-arrow-link" href="/posts.html">
+    <span>all posts</span>
+    <svg class="arrow-icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M1.5 6H10M6.5 2.5L10 6L6.5 9.5"/></svg>
+  </a>
+</p>

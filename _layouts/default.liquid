@@ -26,41 +26,68 @@
         <meta name="twitter:image" content="{{ site.base_url }}{{ page.data.image }}">
         {% endif %}
     </head>
-    <body>
-        <header>
-            <div class="logo">
-                <a href="/">{{ site.title }}</a>
-            </div>
-            <nav>
-                <a href="/">Home</a>
-                <a href="/posts.html">Posts</a>
-                <a href="/about.html">About</a>
-            </nav>
-        </header>
+    <body class="{% if page.permalink == "/" %}page-home{% elsif page.collection == "posts" %}page-post{% else %}page-default{% endif %}">
+        <div class="site-shell">
+            <header class="site-header">
+                <div class="header-top">
+                    <div class="logo">
+                        <a href="/">
+                            <span class="logo-text">{{ site.title }}</span>
+                        </a>
+                    </div>
+                    <nav aria-label="Primary">
+                        <a href="/" {% if page.permalink == "/" %}class="active"{% endif %}>home</a>
+                        <a href="/posts.html" {% if page.permalink == "/posts.html" or page.collection == "posts" %}class="active"{% endif %}>posts</a>
+                        <a href="/about.html" {% if page.permalink == "/about.html" %}class="active"{% endif %}>about</a>
+                    </nav>
+                </div>
+            </header>
 
-        <main role="main">
-            {% if page.collection == "posts" %}
-            <article>
-                <h1>{{ page.title }}</h1>
-                <section class="header">
-                    {% if page.published_date %}
-                    <time>{{ page.published_date | date: "%d %b, %Y" }}</time>
-                    {% endif %}
-                </section>
-                <section>
-                    {{ page.content }}
-                </section>
-            </article>
-            {% else %}
-            {{ page.content }}
-            {% endif %}
-        </main>
+            <main role="main">
+                {% if page.collection == "posts" %}
+                <article>
+                    <header class="article-header">
+                        <div class="article-meta">
+                            <span class="meta-pip" aria-hidden="true"></span>
+                            {% if page.published_date %}
+                            <time>{{ page.published_date | date: "%d %b, %Y" }}</time>
+                            {% else %}
+                            <time>undated</time>
+                            {% endif %}
+                            {% if page.description %}
+                            <span class="meta-sep">·</span>
+                            <span class="meta-desc">{{ page.description }}</span>
+                            {% endif %}
+                        </div>
+                        <h1>{{ page.title }}</h1>
+                    </header>
+                    <section class="article-body">
+                        {{ page.content }}
+                    </section>
+                </article>
+                {% else %}
+                {{ page.content }}
+                {% endif %}
+            </main>
 
-        <footer>
-            built with <a href="https://cobalt-org.github.io/">cobalt</a>
-        </footer>
+            <footer class="site-footer">
+                <div class="footer-left">
+                    <span class="footer-pip" aria-hidden="true"></span>
+                    <span>built with <a href="https://cobalt-org.github.io/" target="_blank" rel="noopener noreferrer">cobalt</a></span>
+                </div>
+                <div class="footer-right">
+                    <span>nirmit joshi</span>
+                </div>
+            </footer>
+        </div>
         <script src="/js/highlight.min.js"></script>
         <script>hljs.highlightAll();</script>
-        <script src="/js/copy-code.js"></script>
+        <script src="/js/code-copy.js"></script>
+        {% if page.permalink == "/" %}
+        <script src="/js/home-widgets.js"></script>
+        {% endif %}
+        {% if page.permalink == "/logs.html" or page.permalink == "/meds.html" %}
+        <script src="/js/archive-pages.js"></script>
+        {% endif %}
     </body>
 </html>
