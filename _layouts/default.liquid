@@ -26,7 +26,7 @@
         <meta name="twitter:image" content="{{ site.base_url }}{{ page.data.image }}">
         {% endif %}
     </head>
-    <body class="{% if page.permalink == "/" %}page-home{% elsif page.collection == "posts" %}page-post{% else %}page-default{% endif %}">
+    <body class="{% if page.permalink == "/" or page.permalink == "" or page.permalink == "index.html" or page.permalink == "/index.html" %}page-home{% elsif page.collection == "posts" %}page-post{% else %}page-default{% endif %}">
         <div class="site-shell">
             <header class="site-header">
                 <div class="header-top">
@@ -36,9 +36,9 @@
                         </a>
                     </div>
                     <nav aria-label="Primary">
-                        <a href="/" {% if page.permalink == "/" %}class="active"{% endif %}>home</a>
-                        <a href="/posts.html" {% if page.permalink == "/posts.html" or page.collection == "posts" %}class="active"{% endif %}>posts</a>
-                        <a href="/about.html" {% if page.permalink == "/about.html" %}class="active"{% endif %}>about</a>
+                        <a href="/" {% if page.permalink == "/" or page.permalink == "" or page.permalink == "index.html" or page.permalink == "/index.html" %}class="active"{% endif %}>home</a>
+                        <a href="/posts.html" {% if page.permalink contains "posts.html" or page.collection == "posts" %}class="active"{% endif %}>posts</a>
+                        <a href="/about.html" {% if page.permalink contains "about.html" %}class="active"{% endif %}>about</a>
                     </nav>
                 </div>
             </header>
@@ -83,10 +83,10 @@
         <script src="/js/highlight.min.js"></script>
         <script>hljs.highlightAll();</script>
         <script src="/js/code-copy.js"></script>
-        {% if page.permalink == "/" %}
+        {% if page.permalink == "/" or page.permalink == "" or page.permalink == "index.html" or page.permalink == "/index.html" %}
         <script src="/js/home-widgets.js"></script>
         {% endif %}
-        {% if page.permalink == "/logs.html" or page.permalink == "/meds.html" %}
+        {% if page.permalink contains "logs.html" or page.permalink contains "meds.html" %}
         <script src="/js/archive-pages.js"></script>
         {% endif %}
     </body>
