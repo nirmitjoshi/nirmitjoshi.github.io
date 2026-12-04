@@ -60,7 +60,6 @@ permalink: /
       <span id="logs-count">0 entries</span>
     </div>
   </div>
-
   <!-- Right: Spotify Player + Medicine Intake Graph -->
   <div class="bento-side">
     <!-- Music Player (Spotify via Worker) -->
@@ -99,7 +98,6 @@ permalink: /
         </div>
       </div>
     </div>
-
     <!-- Daily Intake Graph (Today curve + Mon-Sun weekly bars) -->
     <div class="pbox pbox--telemetry intake-box">
       <div class="pbox-header">
