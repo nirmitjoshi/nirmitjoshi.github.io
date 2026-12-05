@@ -239,7 +239,6 @@
     var stateEl = document.getElementById('music-state');
     var stateText = document.getElementById('music-state-text');
     var timeEl = document.getElementById('music-time');
-    var profileLink = document.getElementById('music-profile-link');
 
     if (!trackEl || !coverWrap) return;
 
@@ -256,7 +255,6 @@
 
     trackEl.textContent = track.title || 'Not playing';
     trackEl.href = track.url || 'https://open.spotify.com';
-    if (profileLink && track.url) profileLink.href = track.url;
     if (artistEl) artistEl.textContent = track.artist || '';
     if (albumEl) albumEl.textContent = track.album || '';
 

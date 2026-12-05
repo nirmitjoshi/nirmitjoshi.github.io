@@ -70,8 +70,8 @@ permalink: /
           <span>listening</span>
         </span>
         <span class="pbox-actions">
-          <a class="music-ext-link" id="music-profile-link" href="https://open.spotify.com" target="_blank" rel="noopener noreferrer">
-            <span>spotify</span>
+          <a class="music-ext-link" id="music-profile-link" href="https://last.fm/user/nirmitjoshi" target="_blank" rel="noopener noreferrer">
+            <span>last.fm</span>
             <svg class="arrow-icon arrow-icon--sm" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
           </a>
         </span>
