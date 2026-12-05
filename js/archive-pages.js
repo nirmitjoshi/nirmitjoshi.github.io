@@ -9,7 +9,8 @@
 (function () {
   'use strict';
 
-  var params = new URLSearchParams(window.location.search);
+  var isLocalDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+  var params = isLocalDev ? new URLSearchParams(window.location.search) : new URLSearchParams();
   var apiBase = (params.get('api') || '').replace(/\/+$/, '');
   var CHEVRON_SVG =
     '<svg class="pselect-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 4.2L6 7.8L9.5 4.2"/></svg>';
@@ -242,7 +243,13 @@
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeColor(c) {
+    var s = String(c || '').trim();
+    return /^#[0-9a-fA-F]{6}$/.test(s) ? s : '#7c5894';
   }
 
   /* Exact Piru PKModel equations (Shared/Engines/PKModel.swift):
@@ -425,10 +432,11 @@
             return xOf(pt.tMs).toFixed(1) + ',' + (baseY - (pt.v / tr.maxV) * usableH).toFixed(1);
           });
           var nameShort = tr.sub.name.length > 13 ? tr.sub.name.slice(0, 12) + '…' : tr.sub.name;
+          var trCol = safeColor(tr.sub.color);
           return '<text x="' + (lblW - 8) + '" y="' + (baseY - usableH * 0.35).toFixed(1) + '" text-anchor="end" fill="#756180" font-family="Geist Mono, monospace" font-size="9.5">' + escHtml(nameShort) + '</text>' +
-            '<line x1="' + lblW + '" x2="' + (W - padR) + '" y1="' + baseY + '" y2="' + baseY + '" stroke="' + escHtml(tr.sub.color) + '" stroke-opacity="0.35" stroke-width="1"/>' +
-            '<path d="M ' + lblW + ',' + baseY + ' L ' + coords.join(' L ') + ' L ' + (W - padR) + ',' + baseY + ' Z" fill="' + escHtml(tr.sub.color) + '" fill-opacity="0.22"/>' +
-            '<path d="M ' + coords.join(' L ') + '" fill="none" stroke="' + escHtml(tr.sub.color) + '" stroke-width="1.6" stroke-linejoin="round"/>';
+            '<line x1="' + lblW + '" x2="' + (W - padR) + '" y1="' + baseY + '" y2="' + baseY + '" stroke="' + trCol + '" stroke-opacity="0.35" stroke-width="1"/>' +
+            '<path d="M ' + lblW + ',' + baseY + ' L ' + coords.join(' L ') + ' L ' + (W - padR) + ',' + baseY + ' Z" fill="' + trCol + '" fill-opacity="0.22"/>' +
+            '<path d="M ' + coords.join(' L ') + '" fill="none" stroke="' + trCol + '" stroke-width="1.6" stroke-linejoin="round"/>';
         }).join('');
         levelsHtml = '<svg class="meds-history-svg" viewBox="0 0 ' + W + ' ' + H + '">' + dayLines + trackSvgs + dayLabels + '</svg>';
       } else {
@@ -468,23 +476,24 @@
 
       var activeHtml = activeCards.length
         ? activeCards.map(function (c) {
+            var cCol = safeColor(c.sub.color);
             var dosesHtml = c.contrib.length > 1
               ? '<div class="active-med-doses">' + c.contrib.map(function (d) {
                   var shortD = formatDateDMY12(d.log.takenAt).replace(/^(\d{2}-\d{2})-\d{4}\s+/, '$1 at ');
-                  return '<div class="active-med-dose-line"><span>' + escHtml(fmtAmt(d.log.amount) + ' ' + c.sub.unit) + '</span><span>' + escHtml(shortD) + '</span><span style="color:' + escHtml(c.sub.color) + ';">' + escHtml(fmtAmt(d.rem) + ' ' + c.sub.unit + ' left') + '</span></div>';
+                  return '<div class="active-med-dose-line"><span>' + escHtml(fmtAmt(d.log.amount) + ' ' + c.sub.unit) + '</span><span>' + escHtml(shortD) + '</span><span style="color:' + cCol + ';">' + escHtml(fmtAmt(d.rem) + ' ' + c.sub.unit + ' left') + '</span></div>';
                 }).join('') + '</div>'
               : '';
             var subLine = c.clearMs !== null ? (fmtAgo(c.lastAgoH) + ' · active until ' + fmtUntil(c.clearMs, nowMs)) : fmtAgo(c.lastAgoH);
             return '<div class="active-med-item">' +
               '<div class="active-med-top">' +
-                '<span class="active-med-name"><span class="tab-dot" style="background:' + escHtml(c.sub.color) + '"></span>' + escHtml(c.sub.name) + '</span>' +
-                '<span class="active-med-val" style="color:' + escHtml(c.sub.color) + ';">' + escHtml(fmtAmt(c.activeAmt) + ' ' + c.sub.unit) + '</span>' +
+                '<span class="active-med-name"><span class="tab-dot" style="background:' + cCol + '"></span>' + escHtml(c.sub.name) + '</span>' +
+                '<span class="active-med-val" style="color:' + cCol + ';">' + escHtml(fmtAmt(c.activeAmt) + ' ' + c.sub.unit) + '</span>' +
               '</div>' +
               '<div class="active-med-sub">' +
                 '<span>' + escHtml(subLine) + '</span>' +
                 '<span>' + c.pct + '% of ' + escHtml(fmtAmt(c.totalDose) + ' ' + c.sub.unit) + ' left</span>' +
               '</div>' +
-              '<div class="active-med-bar"><div class="active-med-bar-fill" style="width:' + c.pct + '%;background:' + escHtml(c.sub.color) + ';"></div></div>' +
+              '<div class="active-med-bar"><div class="active-med-bar-fill" style="width:' + c.pct + '%;background:' + cCol + ';"></div></div>' +
               dosesHtml +
             '</div>';
           }).join('')
@@ -517,9 +526,10 @@
           pts.push({ x: (k / buckets) * 120, y: 26 - (total > 0 ? (sum / total) * 22 : 0) });
         }
         var poly = pts.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' ');
+        var sCol = safeColor(s.color);
         var spark = '<svg class="cumul-spark" viewBox="0 0 120 28">' +
-          '<polygon points="0,27 ' + poly + ' 120,27" fill="' + escHtml(s.color) + '" fill-opacity="0.22"/>' +
-          '<polyline points="' + poly + '" fill="none" stroke="' + escHtml(s.color) + '" stroke-width="1.6"/>' +
+          '<polygon points="0,27 ' + poly + ' 120,27" fill="' + sCol + '" fill-opacity="0.22"/>' +
+          '<polyline points="' + poly + '" fill="none" stroke="' + sCol + '" stroke-width="1.6"/>' +
         '</svg>';
         return { sub: s, total: total, doses: sLogs.length, spark: spark };
       }).filter(Boolean).sort(function (a, b) { return b.doses - a.doses; });
@@ -527,7 +537,7 @@
       var cumulHtml = cumulRows.length
         ? cumulRows.map(function (r) {
             return '<div class="cumul-row">' +
-              '<div><div class="active-med-name"><span class="tab-dot" style="background:' + escHtml(r.sub.color) + '"></span>' + escHtml(r.sub.name) + '</div>' +
+              '<div><div class="active-med-name"><span class="tab-dot" style="background:' + safeColor(r.sub.color) + '"></span>' + escHtml(r.sub.name) + '</div>' +
               '<div class="cumul-meta">' + escHtml(fmtAmt(r.total) + ' ' + r.sub.unit) + ' · ' + r.doses + (r.doses === 1 ? ' dose' : ' doses') + '</div></div>' +
               r.spark +
             '</div>';
@@ -580,8 +590,8 @@
             var dur = p.hours >= 24 ? ((Math.round((p.hours / 24) * 10) / 10) + ' days') : ((Math.round(p.hours * 10) / 10) + 'h');
             return '<div class="coactive-row">' +
               '<span style="display:inline-flex;align-items:center;gap:6px;">' +
-                '<span class="tab-dot" style="background:' + escHtml(p.a.color) + '"></span>' +
-                '<span class="tab-dot" style="background:' + escHtml(p.b.color) + '"></span>' +
+                '<span class="tab-dot" style="background:' + safeColor(p.a.color) + '"></span>' +
+                '<span class="tab-dot" style="background:' + safeColor(p.b.color) + '"></span>' +
                 '<span>' + escHtml(p.a.name + ' · ' + p.b.name) + '</span>' +
               '</span>' +
               '<span class="coactive-dur">' + escHtml(dur) + '</span>' +

@@ -29,7 +29,7 @@ jobs:
         run: which cobalt || cargo install cobalt-bin --locked
 
       - name: Build Cobalt Blog
-        run: cobalt build
+        run: cobalt build && cp _headers _site/_headers
 
       - name: Deploy _site to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3

@@ -9,10 +9,10 @@
   'use strict';
 
   var HOME_LOGS_LIMIT = 6;
-  var params = new URLSearchParams(window.location.search);
+  var isLocalDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+  var params = isLocalDev ? new URLSearchParams(window.location.search) : new URLSearchParams();
 
-  // Set apiBase once deployed (e.g. 'https://api.nirmitjoshi.com').
-  // In local preview (scripts/preview.py), '/api/public' is auto-detected.
+  // Only allow URL query API overrides during local preview (never in production)
   var apiBase = (params.get('api') || '').replace(/\/+$/, '');
   var tzOffsetMin = -new Date().getTimezoneOffset();
 
@@ -23,6 +23,11 @@
     musicApiUrl: params.get('music_api') || (apiBase ? apiBase + '/public/music' : ''),
     musicPollMs: 30000
   };
+
+  function safeHttpsUrl(raw, fallback) {
+    var s = String(raw || '').trim();
+    return /^https:\/\//i.test(s) ? s : fallback;
+  }
 
   /* ------------------------------------------------------------------------
      PERMANENT FALLBACK ALBUM ART
@@ -245,7 +250,7 @@
     coverWrap.textContent = '';
     var img = document.createElement('img');
     img.className = 'music-cover';
-    img.src = track.image || FALLBACK_ALBUM_ART;
+    img.src = safeHttpsUrl(track.image, FALLBACK_ALBUM_ART);
     img.alt = (track.album || track.title || 'Album') + ' cover';
     img.loading = 'lazy';
     img.onerror = function () {
@@ -254,7 +259,7 @@
     coverWrap.appendChild(img);
 
     trackEl.textContent = track.title || 'Not playing';
-    trackEl.href = track.url || 'https://open.spotify.com';
+    trackEl.href = safeHttpsUrl(track.url, 'https://open.spotify.com');
     if (artistEl) artistEl.textContent = track.artist || '';
     if (albumEl) albumEl.textContent = track.album || '';
 
@@ -316,7 +321,9 @@
     var url = CONFIG.musicApiUrl || '/api/public/music';
 
     fetchSpotifyFromWorker(url, renderIdleMusic);
-    setInterval(function () { fetchSpotifyFromWorker(url); }, CONFIG.musicPollMs);
+    setInterval(function () {
+      if (!document.hidden) fetchSpotifyFromWorker(url);
+    }, CONFIG.musicPollMs);
   }
 
   /* ------------------------------------------------------------------------

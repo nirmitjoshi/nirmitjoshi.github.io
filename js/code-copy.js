@@ -1,4 +1,7 @@
 document.addEventListener('DOMContentLoaded', function() {
+  if (window.hljs && typeof window.hljs.highlightAll === 'function') {
+    window.hljs.highlightAll();
+  }
   var codeBlocks = document.querySelectorAll('pre');
   
   codeBlocks.forEach(function(block) {
