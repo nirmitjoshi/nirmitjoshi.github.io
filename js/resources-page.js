@@ -18,7 +18,7 @@
   var searchEl = document.getElementById('vault-pub-search');
   var searchBtn = document.getElementById('vault-pub-search-btn');
   var askBtn = document.getElementById('vault-pub-ask-btn');
-  var randomBtn = document.getElementById('vault-pub-random-btn');
+  var askQuotaEl = document.getElementById('vault-pub-ask-quota');
   var downloadEl = document.getElementById('vault-pub-download');
   var kindsEl = document.getElementById('vault-pub-kinds');
   var catMount = document.getElementById('vault-pub-cat-picker');
@@ -48,7 +48,6 @@
     items: [],
     categoriesLoaded: false,
     askRemaining: null,
-    debounceTimer: null,
   };
 
   function esc(s) {
@@ -239,6 +238,10 @@
         var nextItems = Array.isArray(data.items) ? data.items : [];
         state.items = append ? state.items.concat(nextItems) : nextItems;
         state.total = typeof data.total === 'number' ? data.total : state.items.length;
+        if (typeof data.askRemaining === 'number') {
+          state.askRemaining = data.askRemaining;
+          updateAskButtonLabel(false);
+        }
         if (!state.categoriesLoaded && Array.isArray(data.categories) && catPicker) {
           var optsList = [{ value: 'all', label: 'all categories' }].concat(
             data.categories.map(function (c) { return { value: c.name, label: c.name + ' (' + c.count + ')' }; })
@@ -258,14 +261,13 @@
   }
 
   function updateAskButtonLabel(loading) {
-    if (!askBtn) return;
-    if (loading) {
-      askBtn.textContent = 'thinking...';
-      askBtn.disabled = true;
-      return;
+    if (askBtn) {
+      askBtn.textContent = loading ? 'thinking...' : 'ask ai';
+      askBtn.disabled = Boolean(loading);
     }
-    askBtn.disabled = false;
-    askBtn.textContent = state.askRemaining !== null ? ('ask ai (' + state.askRemaining + ' left)') : 'ask ai';
+    if (askQuotaEl && state.askRemaining !== null) {
+      askQuotaEl.textContent = state.askRemaining + ' left';
+    }
   }
 
   function runAskAi() {
@@ -339,17 +341,26 @@
       });
   }
 
+  function pulseButton(btn) {
+    if (!btn) return;
+    btn.classList.remove('is-pressed');
+    void btn.offsetWidth;
+    btn.classList.add('is-pressed');
+    setTimeout(function () { btn.classList.remove('is-pressed'); }, 180);
+  }
+
   if (searchEl) {
-    searchEl.addEventListener('input', function () {
-      state.q = searchEl.value.trim();
-      if (state.debounceTimer) clearTimeout(state.debounceTimer);
-      state.debounceTimer = setTimeout(function () { fetchVault(false); }, 220);
-    });
     searchEl.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') {
         e.preventDefault();
-        if (state.debounceTimer) clearTimeout(state.debounceTimer);
+        pulseButton(searchBtn);
         state.q = searchEl.value.trim();
+        fetchVault(false);
+      }
+    });
+    searchEl.addEventListener('search', function () {
+      if (!searchEl.value.trim() && state.q) {
+        state.q = '';
         fetchVault(false);
       }
     });
@@ -362,12 +373,6 @@
     });
   }
   if (askBtn) askBtn.addEventListener('click', runAskAi);
-  if (randomBtn) {
-    randomBtn.addEventListener('click', function () {
-      askPanel.hidden = true;
-      fetchVault(false, { random: true });
-    });
-  }
   if (moreBtn) {
     moreBtn.addEventListener('click', function () {
       state.offset = state.items.length;

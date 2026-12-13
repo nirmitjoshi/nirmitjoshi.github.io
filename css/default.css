@@ -2089,7 +2089,16 @@ pre a {
   display: flex;
   flex: 1 1 300px;
   gap: 6px;
+  align-items: center;
   min-width: 0;
+}
+
+.vault-ask-quota {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  color: var(--rp-muted);
+  white-space: nowrap;
+  margin-left: 2px;
 }
 
 .vault-pub-search-row .archive-search {
@@ -2137,6 +2146,14 @@ pre a {
   background: var(--surface-header);
   color: var(--rp-love);
   border-color: var(--rp-love);
+}
+
+.vault-btn.is-pressed {
+  transform: translate(1px, 1px);
+  box-shadow: none;
+  background: var(--surface-header);
+  border-color: var(--rp-love);
+  color: var(--rp-love);
 }
 
 .vault-btn:disabled {

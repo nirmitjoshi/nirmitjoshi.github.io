@@ -9,7 +9,8 @@ permalink: /resources.html
 <p class="vault-intro">
   A searchable index of papers, articles, repos, videos, and books — synced daily from
   <a href="https://ludwigabap.com" target="_blank" rel="noopener noreferrer">Ludwig's site</a>
-  alongside my own saved links.
+  alongside my own saved links. You can also
+  <a id="vault-pub-download" href="/api/public/vault.json" download="nirmit-resources.json">download the latest JSON</a>.
 </p>
 
 <div class="vault-pub-toolbar">
@@ -17,10 +18,7 @@ permalink: /resources.html
     <input type="search" id="vault-pub-search" class="archive-search" placeholder="search keywords or ask ai..." autocomplete="off" />
     <button type="button" id="vault-pub-search-btn" class="vault-btn">search</button>
     <button type="button" id="vault-pub-ask-btn" class="vault-btn vault-btn--primary">ask ai</button>
-  </div>
-  <div class="vault-pub-actions">
-    <button type="button" id="vault-pub-random-btn" class="vault-btn">random</button>
-    <a id="vault-pub-download" class="vault-btn" href="/api/public/vault.json" download="nirmit-resources.json">download json</a>
+    <span id="vault-pub-ask-quota" class="vault-ask-quota"></span>
   </div>
 </div>
 
