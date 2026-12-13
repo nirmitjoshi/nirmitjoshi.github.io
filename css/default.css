@@ -2096,9 +2096,13 @@ pre a {
 
 .vault-ask-quota {
   font-family: var(--font-mono);
-  font-size: 0.65rem;
-  color: var(--rp-muted);
+  font-size: 0.63rem;
+  opacity: 0.85;
   white-space: nowrap;
+}
+
+.vault-ask-quota:empty {
+  display: none;
 }
 
 .vault-pub-search-row .archive-search {
@@ -2286,16 +2290,69 @@ pre a {
 .vault-card-meta {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
   margin-top: 5px;
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: 0.64rem;
   color: var(--rp-muted);
 }
 
+.vault-date {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.vault-tags-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.vault-tags-scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-right: 16px;
+}
+
+.vault-tags-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.vault-tags-more {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: none;
+  align-items: center;
+  padding-left: 14px;
+  padding-right: 2px;
+  background: linear-gradient(to right, transparent, var(--surface-card-solid) 55%);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--rp-muted);
+  pointer-events: none;
+}
+
+.vault-tags-wrap.has-more .vault-tags-more {
+  display: inline-flex;
+}
+
 .vault-badge {
   display: inline-block;
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 1px 6px;
   font-family: var(--font-mono);
   font-size: 0.62rem;
@@ -2332,6 +2389,8 @@ pre a {
 
 .vault-tag {
   appearance: none;
+  flex-shrink: 0;
+  white-space: nowrap;
   background: transparent;
   border: 1px dotted var(--border-soft);
   padding: 1px 6px;
@@ -2352,6 +2411,43 @@ pre a {
   text-align: center;
 }
 
+.vault-idle {
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.vault-idle-lead {
+  margin: 0 0 12px;
+  font-size: 0.9em;
+  line-height: 1.5;
+  color: var(--rp-subtle);
+}
+
+.vault-idle-examples {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.vault-example {
+  appearance: none;
+  background: var(--surface-tint);
+  border: 1px dotted var(--border-plum);
+  padding: 4px 9px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--rp-muted);
+  cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease;
+}
+
+.vault-example:hover {
+  border-style: solid;
+  border-color: var(--rp-love);
+  color: var(--rp-love);
+}
+
 @media (max-width: 600px) {
   .vault-pub-search-row {
     gap: 5px;
@@ -2359,10 +2455,5 @@ pre a {
   .vault-btn {
     padding: 0 9px;
     font-size: 0.68rem;
-  }
-  .vault-ask-quota {
-    width: 100%;
-    text-align: right;
-    margin-top: -2px;
   }
 }

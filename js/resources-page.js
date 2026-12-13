@@ -21,7 +21,6 @@
   var askQuotaEl = document.getElementById('vault-pub-ask-quota');
   var downloadEl = document.getElementById('vault-pub-download');
   var kindsEl = document.getElementById('vault-pub-kinds');
-  var catMount = document.getElementById('vault-pub-cat-picker');
   var activeTagEl = document.getElementById('vault-pub-active-tag');
   var askPanel = document.getElementById('vault-pub-ask-panel');
   var countEl = document.getElementById('vault-pub-count');
@@ -40,7 +39,6 @@
   var state = {
     q: '',
     kind: 'all',
-    category: 'all',
     tag: '',
     offset: 0,
     limit: 50,
@@ -48,7 +46,6 @@
     totalAll: 0,
     items: [],
     hasSearched: false,
-    categoriesLoaded: false,
     askRemaining: null,
   };
 
@@ -135,19 +132,17 @@
     };
   }
 
-  var catPicker = catMount
-    ? createPiruSelect(catMount, [{ value: 'all', label: 'all categories' }], 'all', function (v) {
-        state.category = v;
-        fetchVault(false);
-      })
-    : null;
-
   function renderCardHtml(it, reason) {
-    var tagsHtml = (it.tags && it.tags.length)
-      ? '<div class="vault-tags">' + it.tags.map(function (t) {
-          return '<button type="button" class="vault-tag" data-tag="' + esc(t) + '">#' + esc(t) + '</button>';
-        }).join('') + '</div>'
-      : '';
+    var tagsStrip = (it.tags && it.tags.length)
+      ? '<span class="vault-tags-wrap">' +
+          '<span class="vault-tags-scroll">' +
+            it.tags.map(function (t) {
+              return '<button type="button" class="vault-tag" data-tag="' + esc(t) + '">#' + esc(t) + '</button>';
+            }).join('') +
+          '</span>' +
+          '<span class="vault-tags-more" aria-hidden="true">…</span>' +
+        '</span>'
+      : '<span class="vault-tags-wrap"></span>';
 
     return (
       '<article class="vault-card">' +
@@ -158,12 +153,11 @@
         '</div>' +
         '<div class="vault-card-meta">' +
           '<span class="vault-badge vault-badge--kind">' + esc(it.kind) + '</span>' +
-          '<span class="vault-badge vault-badge--cat">' + esc(it.category) + '</span>' +
+          tagsStrip +
           (it.added ? '<span class="vault-date">' + esc(it.added) + '</span>' : '') +
         '</div>' +
         (reason ? '<p class="vault-ask-reason">↳ ' + esc(reason) + '</p>' : '') +
         (it.summary ? '<p class="vault-card-summary">' + esc(it.summary) + '</p>' : '') +
-        tagsHtml +
       '</article>'
     );
   }
@@ -191,7 +185,7 @@
 
   function renderList(append) {
     if (countEl) {
-      countEl.textContent = state.total + (state.total === 1 ? ' resource' : ' resources');
+      countEl.textContent = state.total + (state.total === 1 ? ' item' : ' items');
     }
     if (!state.items.length) {
       listEl.innerHTML = '<div class="log-empty">no matching resources found.</div>';
@@ -213,21 +207,46 @@
         fetchVault(false);
       });
     });
+    container.querySelectorAll('.vault-tags-wrap').forEach(function (wrap) {
+      var scroller = wrap.querySelector('.vault-tags-scroll');
+      if (!scroller) return;
+      function update() {
+        var hasMore = scroller.scrollWidth - scroller.scrollLeft - scroller.clientWidth > 3;
+        wrap.classList.toggle('has-more', hasMore);
+      }
+      scroller.addEventListener('scroll', update, { passive: true });
+      requestAnimationFrame(update);
+    });
   }
 
   function renderIdlePrompt() {
     if (countEl) {
       countEl.textContent = state.totalAll
-        ? (state.totalAll + ' resources')
-        : 'vault';
+        ? (state.totalAll + ' items')
+        : 'library';
     }
     listEl.innerHTML =
-      '<div class="log-empty">type keywords and press enter to search, or click ask ai for a curated reading list.</div>';
+      '<div class="vault-idle">' +
+        '<p class="vault-idle-lead">Press <strong>enter</strong> for keyword search, or click <strong>ask ai</strong> in plain English to get a curated list for any topic.</p>' +
+        '<div class="vault-idle-examples">' +
+          '<button type="button" class="vault-example" data-ex="how transformers and attention actually work">"how transformers and attention actually work"</button>' +
+          '<button type="button" class="vault-example" data-ex="best resources to learn CUDA and GPU programming">"best resources to learn CUDA and GPU programming"</button>' +
+        '</div>' +
+      '</div>';
+    listEl.querySelectorAll('[data-ex]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (searchEl) {
+          searchEl.value = btn.dataset.ex;
+          state.q = btn.dataset.ex;
+          searchEl.focus();
+        }
+      });
+    });
     if (moreWrap) moreWrap.hidden = true;
   }
 
   function hasActiveFilter() {
-    return Boolean(state.q || state.tag || state.kind !== 'all' || state.category !== 'all');
+    return Boolean(state.q || state.tag);
   }
 
   function fetchVaultMeta() {
@@ -239,13 +258,6 @@
         if (typeof data.askRemaining === 'number') {
           state.askRemaining = data.askRemaining;
           updateAskButtonLabel(false);
-        }
-        if (!state.categoriesLoaded && Array.isArray(data.categories) && catPicker) {
-          var optsList = [{ value: 'all', label: 'all categories' }].concat(
-            data.categories.map(function (c) { return { value: c.name, label: c.name + ' (' + c.count + ')' }; })
-          );
-          catPicker.setOptions(optsList, state.category);
-          state.categoriesLoaded = true;
         }
         if (!state.hasSearched) renderIdlePrompt();
       })
@@ -272,7 +284,6 @@
     params.set('limit', String(state.limit));
     params.set('offset', String(state.offset));
     if (state.kind !== 'all') params.set('kind', state.kind);
-    if (state.category !== 'all') params.set('category', state.category);
 
     var endpoint = (apiBase ? apiBase + '/public/vault' : '/api/public/vault') + '?' + params.toString();
     fetch(endpoint, { headers: { Accept: 'application/json' } })
@@ -284,13 +295,6 @@
         if (typeof data.askRemaining === 'number') {
           state.askRemaining = data.askRemaining;
           updateAskButtonLabel(false);
-        }
-        if (!state.categoriesLoaded && Array.isArray(data.categories) && catPicker) {
-          var optsList = [{ value: 'all', label: 'all categories' }].concat(
-            data.categories.map(function (c) { return { value: c.name, label: c.name + ' (' + c.count + ')' }; })
-          );
-          catPicker.setOptions(optsList, state.category);
-          state.categoriesLoaded = true;
         }
         renderList(append);
       })
@@ -305,11 +309,15 @@
 
   function updateAskButtonLabel(loading) {
     if (askBtn) {
-      askBtn.textContent = loading ? 'thinking...' : 'ask ai';
+      var labelSpan = askBtn.querySelector('span');
+      if (labelSpan) labelSpan.textContent = loading ? 'thinking...' : 'ask ai';
       askBtn.disabled = Boolean(loading);
+      if (state.askRemaining !== null) {
+        askBtn.title = state.askRemaining + ' Ask AI queries left today';
+      }
     }
-    if (askQuotaEl && state.askRemaining !== null) {
-      askQuotaEl.textContent = state.askRemaining + ' left';
+    if (askQuotaEl) {
+      askQuotaEl.textContent = (!loading && state.askRemaining !== null) ? ('· ' + state.askRemaining) : '';
     }
   }
 
@@ -332,7 +340,6 @@
       body: JSON.stringify({
         query: query,
         kind: state.kind !== 'all' ? state.kind : '',
-        category: state.category !== 'all' ? state.category : '',
       }),
     })
       .then(function (r) {
