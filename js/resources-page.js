@@ -45,7 +45,9 @@
     offset: 0,
     limit: 50,
     total: 0,
+    totalAll: 0,
     items: [],
+    hasSearched: false,
     categoriesLoaded: false,
     askRemaining: null,
   };
@@ -213,21 +215,62 @@
     });
   }
 
-  function fetchVault(append, opts) {
-    opts = opts || {};
+  function renderIdlePrompt() {
+    if (countEl) {
+      countEl.textContent = state.totalAll
+        ? (state.totalAll + ' resources')
+        : 'vault';
+    }
+    listEl.innerHTML =
+      '<div class="log-empty">type keywords and press enter to search, or click ask ai for a curated reading list.</div>';
+    if (moreWrap) moreWrap.hidden = true;
+  }
+
+  function hasActiveFilter() {
+    return Boolean(state.q || state.tag || state.kind !== 'all' || state.category !== 'all');
+  }
+
+  function fetchVaultMeta() {
+    var endpoint = (apiBase ? apiBase + '/public/vault' : '/api/public/vault') + '?limit=1';
+    fetch(endpoint, { headers: { Accept: 'application/json' } })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (data) {
+        if (typeof data.total === 'number') state.totalAll = data.total;
+        if (typeof data.askRemaining === 'number') {
+          state.askRemaining = data.askRemaining;
+          updateAskButtonLabel(false);
+        }
+        if (!state.categoriesLoaded && Array.isArray(data.categories) && catPicker) {
+          var optsList = [{ value: 'all', label: 'all categories' }].concat(
+            data.categories.map(function (c) { return { value: c.name, label: c.name + ' (' + c.count + ')' }; })
+          );
+          catPicker.setOptions(optsList, state.category);
+          state.categoriesLoaded = true;
+        }
+        if (!state.hasSearched) renderIdlePrompt();
+      })
+      .catch(function () {
+        if (!state.hasSearched) renderIdlePrompt();
+      });
+  }
+
+  function fetchVault(append) {
+    if (!append && !hasActiveFilter()) {
+      state.hasSearched = false;
+      state.items = [];
+      renderIdlePrompt();
+      return;
+    }
+    state.hasSearched = true;
     if (!append) {
       state.offset = 0;
-      listEl.innerHTML = '<div class="log-loading">loading resources...</div>';
+      listEl.innerHTML = '<div class="log-loading">searching resources...</div>';
     }
     var params = new URLSearchParams();
-    if (opts.random) {
-      params.set('random', '1');
-    } else {
-      if (state.q) params.set('q', state.q);
-      if (state.tag) params.set('tag', state.tag);
-      params.set('limit', String(state.limit));
-      params.set('offset', String(state.offset));
-    }
+    if (state.q) params.set('q', state.q);
+    if (state.tag) params.set('tag', state.tag);
+    params.set('limit', String(state.limit));
+    params.set('offset', String(state.offset));
     if (state.kind !== 'all') params.set('kind', state.kind);
     if (state.category !== 'all') params.set('category', state.category);
 
@@ -391,5 +434,5 @@
     });
   }
 
-  fetchVault(false);
+  fetchVaultMeta();
 })();
