@@ -22,6 +22,7 @@
   var kindsEl = document.getElementById('vault-pub-kinds');
   var activeTagEl = document.getElementById('vault-pub-active-tag');
   var askPanel = document.getElementById('vault-pub-ask-panel');
+  var boxTitleEl = document.getElementById('vault-pub-box-title');
   var countEl = document.getElementById('vault-pub-count');
   var moreWrap = document.getElementById('vault-pub-more-wrap');
   var moreBtn = document.getElementById('vault-pub-more-btn');
@@ -148,6 +149,7 @@
   }
 
   function renderIdlePrompt() {
+    if (boxTitleEl) boxTitleEl.textContent = 'library';
     if (countEl) {
       countEl.textContent = state.totalAll
         ? (state.totalAll + ' items')
@@ -187,6 +189,7 @@
       return;
     }
     state.hasSearched = true;
+    if (boxTitleEl) boxTitleEl.textContent = 'search · fts5';
     if (!append) {
       state.offset = 0;
       listEl.innerHTML = '<div class="log-loading">searching...</div>';
@@ -243,7 +246,7 @@
     updateAskButtonLabel(true);
     askPanel.hidden = false;
     askPanel.innerHTML =
-      '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>ask ai</span></span><span class="pbox-meta">searching...</span></div>' +
+      '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>ask ai · llama-3.3-70b</span></span><span class="pbox-meta">searching...</span></div>' +
       '<div class="log-loading">finding minimal resources for your query...</div>';
 
     var endpoint = apiBase ? apiBase + '/public/vault/ask' : '/api/public/vault/ask';
@@ -267,7 +270,7 @@
         if (res.status === 429 || res.status >= 400) {
           askPanel.innerHTML =
             '<div class="pbox-header">' +
-              '<span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>ask ai</span></span>' +
+              '<span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>ask ai · llama-3.3-70b</span></span>' +
               '<button type="button" class="vault-tag-clear" id="vault-pub-ask-close">close</button>' +
             '</div>' +
             '<div class="vault-ask-body"><p class="vault-ask-note">' + esc(res.data.error || 'Ask AI unavailable right now.') + '</p></div>';
@@ -280,7 +283,7 @@
         var remLabel = state.askRemaining !== null ? (state.askRemaining + ' left today') : '';
         askPanel.innerHTML =
           '<div class="pbox-header">' +
-            '<span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>ask ai</span></span>' +
+            '<span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>ask ai · llama-3.3-70b</span></span>' +
             '<span class="pbox-actions">' +
               (remLabel ? '<span class="pbox-meta">' + esc(remLabel) + '</span>' : '') +
               '<button type="button" class="vault-tag-clear" id="vault-pub-ask-close">close</button>' +

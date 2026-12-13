@@ -40,7 +40,7 @@ permalink: /library.html
   <div class="pbox-header">
     <span class="pbox-title">
       <span class="pbox-pip" aria-hidden="true"></span>
-      <span>library</span>
+      <span id="vault-pub-box-title">library</span>
     </span>
     <span class="pbox-actions">
       <span class="pbox-meta" id="vault-pub-count">0 items</span>
