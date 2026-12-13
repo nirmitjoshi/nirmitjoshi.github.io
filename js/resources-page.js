@@ -15,6 +15,7 @@
   var apiBase = (urlParams.get('api') || '').replace(/\/+$/, '');
 
   var searchEl = document.getElementById('vault-pub-search');
+  var inputClearBtn = document.getElementById('vault-pub-input-clear');
   var searchBtn = document.getElementById('vault-pub-search-btn');
   var askBtn = document.getElementById('vault-pub-ask-btn');
   var askQuotaEl = document.getElementById('vault-pub-ask-quota');
@@ -24,6 +25,7 @@
   var askPanel = document.getElementById('vault-pub-ask-panel');
   var boxTitleEl = document.getElementById('vault-pub-box-title');
   var countEl = document.getElementById('vault-pub-count');
+  var resultsClearBtn = document.getElementById('vault-pub-results-clear');
   var moreWrap = document.getElementById('vault-pub-more-wrap');
   var moreBtn = document.getElementById('vault-pub-more-btn');
 
@@ -148,8 +150,15 @@
     });
   }
 
+  function syncInputClear() {
+    if (inputClearBtn && searchEl) {
+      inputClearBtn.hidden = !searchEl.value;
+    }
+  }
+
   function renderIdlePrompt() {
     if (boxTitleEl) boxTitleEl.textContent = 'library';
+    if (resultsClearBtn) resultsClearBtn.hidden = true;
     if (countEl) {
       countEl.textContent = state.totalAll
         ? (state.totalAll + ' items')
@@ -190,6 +199,7 @@
     }
     state.hasSearched = true;
     if (boxTitleEl) boxTitleEl.textContent = 'search · fts5';
+    if (resultsClearBtn) resultsClearBtn.hidden = false;
     if (!append) {
       state.offset = 0;
       listEl.innerHTML = '<div class="log-loading">searching...</div>';
@@ -316,6 +326,7 @@
   }
 
   if (searchEl) {
+    searchEl.addEventListener('input', syncInputClear);
     searchEl.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -324,11 +335,25 @@
         fetchVault(false);
       }
     });
-    searchEl.addEventListener('search', function () {
-      if (!searchEl.value.trim() && state.q) {
-        state.q = '';
-        fetchVault(false);
-      }
+  }
+
+  if (inputClearBtn) {
+    inputClearBtn.addEventListener('click', function () {
+      if (!searchEl) return;
+      searchEl.value = '';
+      syncInputClear();
+      searchEl.focus();
+    });
+  }
+
+  if (resultsClearBtn) {
+    resultsClearBtn.addEventListener('click', function () {
+      state.q = '';
+      state.tag = '';
+      state.hasSearched = false;
+      state.items = [];
+      renderActiveTagBar();
+      renderIdlePrompt();
     });
   }
 

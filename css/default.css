@@ -2100,9 +2100,47 @@ pre a {
   display: none;
 }
 
-.vault-pub-search-row .archive-search {
+.vault-input-wrap {
+  position: relative;
   flex: 1 1 0;
   min-width: 0;
+  display: flex;
+}
+
+.vault-input-wrap .archive-search {
+  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 28px;
+}
+
+.vault-input-clear {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  line-height: 1;
+  color: var(--rp-muted);
+  cursor: pointer;
+}
+
+.vault-input-clear:hover {
+  color: var(--rp-love);
+}
+
+.vault-input-clear[hidden],
+.vault-tag-clear[hidden] {
+  display: none !important;
 }
 
 .vault-pub-filters {
@@ -2225,6 +2263,8 @@ pre a {
   font-size: 0.94em;
   line-height: 1.55;
   color: var(--rp-text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .vault-ask-reason {
@@ -2233,6 +2273,8 @@ pre a {
   font-size: 0.72rem;
   color: var(--rp-love);
   line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .vault-card {
@@ -2361,6 +2403,8 @@ pre a {
   font-size: 0.96em;
   line-height: 1.55;
   color: var(--rp-subtle);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .vault-tag {

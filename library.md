@@ -15,7 +15,10 @@ permalink: /library.html
 
 <div class="vault-pub-toolbar">
   <div class="vault-pub-search-row">
-    <input type="search" id="vault-pub-search" class="archive-search" placeholder="search or ask ai..." autocomplete="off" />
+    <div class="vault-input-wrap">
+      <input type="text" id="vault-pub-search" class="archive-search" placeholder="search or ask ai..." autocomplete="off" />
+      <button type="button" id="vault-pub-input-clear" class="vault-input-clear" aria-label="Clear search text" hidden>×</button>
+    </div>
     <button type="button" id="vault-pub-search-btn" class="vault-btn">search</button>
     <button type="button" id="vault-pub-ask-btn" class="vault-btn vault-btn--primary"><span>ask ai</span><span id="vault-pub-ask-quota" class="vault-ask-quota"></span></button>
   </div>
@@ -44,6 +47,7 @@ permalink: /library.html
     </span>
     <span class="pbox-actions">
       <span class="pbox-meta" id="vault-pub-count">0 items</span>
+      <button type="button" id="vault-pub-results-clear" class="vault-tag-clear" hidden>clear</button>
     </span>
   </div>
   <div id="vault-pub-list">
