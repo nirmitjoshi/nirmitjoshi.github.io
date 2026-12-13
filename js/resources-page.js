@@ -188,7 +188,7 @@
       countEl.textContent = state.total + (state.total === 1 ? ' item' : ' items');
     }
     if (!state.items.length) {
-      listEl.innerHTML = '<div class="log-empty">no matching resources found.</div>';
+      listEl.innerHTML = '<div class="log-empty">no matching items found.</div>';
       if (moreWrap) moreWrap.hidden = true;
       return;
     }
@@ -226,22 +226,7 @@
         : 'library';
     }
     listEl.innerHTML =
-      '<div class="vault-idle">' +
-        '<p class="vault-idle-lead">Press <strong>enter</strong> for keyword search, or click <strong>ask ai</strong> in plain English to get a curated list for any topic.</p>' +
-        '<div class="vault-idle-examples">' +
-          '<button type="button" class="vault-example" data-ex="how transformers and attention actually work">"how transformers and attention actually work"</button>' +
-          '<button type="button" class="vault-example" data-ex="best resources to learn CUDA and GPU programming">"best resources to learn CUDA and GPU programming"</button>' +
-        '</div>' +
-      '</div>';
-    listEl.querySelectorAll('[data-ex]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        if (searchEl) {
-          searchEl.value = btn.dataset.ex;
-          state.q = btn.dataset.ex;
-          searchEl.focus();
-        }
-      });
-    });
+      '<div class="log-empty">Press enter to search, or click ask ai to ask in plain language.</div>';
     if (moreWrap) moreWrap.hidden = true;
   }
 
@@ -276,7 +261,7 @@
     state.hasSearched = true;
     if (!append) {
       state.offset = 0;
-      listEl.innerHTML = '<div class="log-loading">searching resources...</div>';
+      listEl.innerHTML = '<div class="log-loading">searching...</div>';
     }
     var params = new URLSearchParams();
     if (state.q) params.set('q', state.q);

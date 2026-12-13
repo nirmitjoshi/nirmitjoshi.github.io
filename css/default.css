@@ -2071,10 +2071,7 @@ pre a {
    ========================================================================== */
 
 .vault-intro {
-  margin: -4px 0 18px;
-  color: var(--rp-subtle);
-  font-size: 0.94em;
-  line-height: 1.55;
+  margin: 0 0 18px;
 }
 
 .vault-pub-toolbar {
@@ -2375,8 +2372,8 @@ pre a {
 }
 
 .vault-card-summary {
-  margin: 6px 0 8px;
-  font-size: 0.91em;
+  margin: 6px 0 2px;
+  font-size: 0.96em;
   line-height: 1.55;
   color: var(--rp-subtle);
 }
@@ -2409,43 +2406,6 @@ pre a {
   padding: 12px 14px;
   border-top: 1px dotted var(--border-plum);
   text-align: center;
-}
-
-.vault-idle {
-  padding: 24px 16px;
-  text-align: center;
-}
-
-.vault-idle-lead {
-  margin: 0 0 12px;
-  font-size: 0.9em;
-  line-height: 1.5;
-  color: var(--rp-subtle);
-}
-
-.vault-idle-examples {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-}
-
-.vault-example {
-  appearance: none;
-  background: var(--surface-tint);
-  border: 1px dotted var(--border-plum);
-  padding: 4px 9px;
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  color: var(--rp-muted);
-  cursor: pointer;
-  transition: border-color 0.12s ease, color 0.12s ease;
-}
-
-.vault-example:hover {
-  border-style: solid;
-  border-color: var(--rp-love);
-  color: var(--rp-love);
 }
 
 @media (max-width: 600px) {

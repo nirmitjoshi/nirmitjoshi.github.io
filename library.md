@@ -40,14 +40,14 @@ permalink: /library.html
   <div class="pbox-header">
     <span class="pbox-title">
       <span class="pbox-pip" aria-hidden="true"></span>
-      <span>index</span>
+      <span>library</span>
     </span>
     <span class="pbox-actions">
       <span class="pbox-meta" id="vault-pub-count">0 items</span>
     </span>
   </div>
   <div id="vault-pub-list">
-    <div class="log-empty">Press enter for keyword search, or click ask ai in plain English to get a curated list for any topic.</div>
+    <div class="log-empty">Press enter to search, or click ask ai to ask in plain language.</div>
   </div>
   <div id="vault-pub-more-wrap" class="vault-more-wrap" hidden>
     <button type="button" id="vault-pub-more-btn" class="vault-btn">load more</button>
