@@ -1,8 +1,7 @@
 /* ==========================================================================
-   Public Resources Vault (/resources.html)
-   - Instant FTS5 keyword search + rate-limited Ask AI (5/IP/day)
-   - Kind pills, dynamic category Piru dropdown, tag click filter, Random
-   - 1-click JSON download (/api/public/vault.json)
+   Public Library (/library.html)
+   - FTS5 keyword search (on Enter / click) + rate-limited Ask AI (5/IP/day)
+   - Kind filter pills + scrollable inline #tag strip + 1-click JSON export
    ========================================================================== */
 
 (function () {
@@ -31,8 +30,6 @@
     downloadEl.href = apiBase + '/public/vault.json';
   }
 
-  var CHEVRON_SVG =
-    '<svg class="pselect-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 4.2L6 7.8L9.5 4.2"/></svg>';
   var ARROW_SVG =
     '<svg class="vault-arrow" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>';
 
@@ -58,78 +55,9 @@
       .replace(/'/g, '&#39;');
   }
 
-  function createPiruSelect(mountEl, options, initialValue, onChange) {
-    var value = initialValue;
-    var wrap = document.createElement('div');
-    wrap.className = 'pselect';
-
-    var trigger = document.createElement('button');
-    trigger.type = 'button';
-    trigger.className = 'pselect-trigger';
-    var labelSpan = document.createElement('span');
-    trigger.appendChild(labelSpan);
-    trigger.insertAdjacentHTML('beforeend', CHEVRON_SVG);
-
-    var menu = document.createElement('div');
-    menu.className = 'pselect-menu';
-    menu.hidden = true;
-
-    function close() {
-      wrap.classList.remove('is-open');
-      menu.hidden = true;
-    }
-
-    function renderOptions(opts) {
-      menu.textContent = '';
-      var activeOpt = opts.find(function (o) { return o.value === value; }) || opts[0];
-      if (activeOpt) {
-        value = activeOpt.value;
-        labelSpan.textContent = activeOpt.label;
-      }
-      opts.forEach(function (opt) {
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'pselect-option' + (opt.value === value ? ' is-selected' : '');
-        btn.textContent = opt.label;
-        btn.addEventListener('click', function () {
-          value = opt.value;
-          renderOptions(opts);
-          close();
-          if (onChange) onChange(value);
-        });
-        menu.appendChild(btn);
-      });
-    }
-
-    trigger.addEventListener('click', function (e) {
-      e.stopPropagation();
-      var opening = menu.hidden;
-      document.querySelectorAll('.pselect.is-open').forEach(function (el) {
-        el.classList.remove('is-open');
-        var m = el.querySelector('.pselect-menu');
-        if (m) m.hidden = true;
-      });
-      if (opening) {
-        wrap.classList.add('is-open');
-        menu.hidden = false;
-      }
-    });
-
-    document.addEventListener('click', function (e) { if (!wrap.contains(e.target)) close(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
-
-    wrap.appendChild(trigger);
-    wrap.appendChild(menu);
-    mountEl.textContent = '';
-    mountEl.appendChild(wrap);
-    renderOptions(options);
-
-    return {
-      setOptions: function (nextOpts, nextVal) {
-        if (nextVal !== undefined) value = nextVal;
-        renderOptions(nextOpts);
-      },
-    };
+  function formatYmdToDmy(ymd) {
+    var m = String(ymd || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? (m[3] + '-' + m[2] + '-' + m[1]) : String(ymd || '');
   }
 
   function renderCardHtml(it, reason) {
@@ -154,7 +82,7 @@
         '<div class="vault-card-meta">' +
           '<span class="vault-badge vault-badge--kind">' + esc(it.kind) + '</span>' +
           tagsStrip +
-          (it.added ? '<span class="vault-date">' + esc(it.added) + '</span>' : '') +
+          (it.added ? '<span class="vault-date">' + esc(formatYmdToDmy(it.added)) + '</span>' : '') +
         '</div>' +
         (reason ? '<p class="vault-ask-reason">↳ ' + esc(reason) + '</p>' : '') +
         (it.summary ? '<p class="vault-card-summary">' + esc(it.summary) + '</p>' : '') +
@@ -235,7 +163,7 @@
   }
 
   function fetchVaultMeta() {
-    var endpoint = (apiBase ? apiBase + '/public/vault' : '/api/public/vault') + '?limit=1';
+    var endpoint = (apiBase ? apiBase + '/public/vault' : '/api/public/vault') + '?meta=1';
     fetch(endpoint, { headers: { Accept: 'application/json' } })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (data) {

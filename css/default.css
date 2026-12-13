@@ -3,9 +3,7 @@
    Fonts preserved: EB Garamond, Cormorant Garamond, Geist Mono
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;1,300;1,400&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&display=swap');
+/* Fonts loaded in parallel via <link> in _layouts/default.liquid */
 
 :root {
   /* Layout geometry */
@@ -2107,13 +2105,6 @@ pre a {
   min-width: 0;
 }
 
-.vault-pub-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
 .vault-pub-filters {
   display: flex;
   flex-wrap: wrap;
@@ -2365,23 +2356,11 @@ pre a {
   color: var(--rp-love);
 }
 
-.vault-badge--cat {
-  border-color: var(--border-soft);
-  background: var(--surface-card-solid);
-  color: var(--rp-iris);
-}
-
 .vault-card-summary {
   margin: 6px 0 2px;
   font-size: 0.96em;
   line-height: 1.55;
   color: var(--rp-subtle);
-}
-
-.vault-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
 }
 
 .vault-tag {
