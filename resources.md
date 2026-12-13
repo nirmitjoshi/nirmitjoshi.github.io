@@ -15,11 +15,11 @@ permalink: /resources.html
 
 <div class="vault-pub-toolbar">
   <div class="vault-pub-search-row">
-    <input type="search" id="vault-pub-search" class="archive-search" placeholder="search keywords or ask ai..." autocomplete="off" />
+    <input type="search" id="vault-pub-search" class="archive-search" placeholder="search or ask ai..." autocomplete="off" />
     <button type="button" id="vault-pub-search-btn" class="vault-btn">search</button>
     <button type="button" id="vault-pub-ask-btn" class="vault-btn vault-btn--primary">ask ai</button>
-    <span id="vault-pub-ask-quota" class="vault-ask-quota"></span>
   </div>
+  <span id="vault-pub-ask-quota" class="vault-ask-quota"></span>
 </div>
 
 <div class="vault-pub-filters">
@@ -49,7 +49,7 @@ permalink: /resources.html
     </span>
   </div>
   <div id="vault-pub-list">
-    <div class="log-loading">loading resources...</div>
+    <div class="log-empty">type keywords and press enter to search, or click ask ai for a curated reading list.</div>
   </div>
   <div id="vault-pub-more-wrap" class="vault-more-wrap" hidden>
     <button type="button" id="vault-pub-more-btn" class="vault-btn">load more</button>
