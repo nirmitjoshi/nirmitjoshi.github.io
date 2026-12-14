@@ -156,6 +156,17 @@
     }
   }
 
+  function clearSearchInputOnly() {
+    if (searchEl) searchEl.value = '';
+    state.q = '';
+    syncInputClear();
+  }
+
+  function closeAskPanel() {
+    askPanel.hidden = true;
+    clearSearchInputOnly();
+  }
+
   function renderIdlePrompt() {
     if (boxTitleEl) boxTitleEl.textContent = 'library';
     if (resultsClearBtn) resultsClearBtn.hidden = true;
@@ -285,7 +296,7 @@
             '</div>' +
             '<div class="vault-ask-body"><p class="vault-ask-note">' + esc(res.data.error || 'Ask AI unavailable right now.') + '</p></div>';
           var cb = document.getElementById('vault-pub-ask-close');
-          if (cb) cb.onclick = function () { askPanel.hidden = true; };
+          if (cb) cb.onclick = closeAskPanel;
           return;
         }
 
@@ -307,7 +318,7 @@
           '</div>';
         bindTagClicks(askPanel);
         var closeBtn = document.getElementById('vault-pub-ask-close');
-        if (closeBtn) closeBtn.onclick = function () { askPanel.hidden = true; };
+        if (closeBtn) closeBtn.onclick = closeAskPanel;
       })
       .catch(function () {
         updateAskButtonLabel(false);
@@ -348,7 +359,7 @@
 
   if (resultsClearBtn) {
     resultsClearBtn.addEventListener('click', function () {
-      state.q = '';
+      clearSearchInputOnly();
       state.tag = '';
       state.hasSearched = false;
       state.items = [];
