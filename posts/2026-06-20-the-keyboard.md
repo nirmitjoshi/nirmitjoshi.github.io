@@ -10,9 +10,16 @@ keymaps are not particularly optimized, though good enough for now.
 
 ## keeb
 
-| left half                                             | right half                                              |
-| ----------------------------------------------------- | ------------------------------------------------------- |
-|![Keyboard Image](../assets/images/keyboard-left.jpeg) | ![Keyboard Image](../assets/images/keyboard-right.jpeg) |
+<div class="photo-grid">
+  <figure>
+    <img src="../assets/images/keyboard-left.jpeg" alt="Left half of Dactyl Manuform keyboard" loading="lazy" />
+    <figcaption>left half</figcaption>
+  </figure>
+  <figure>
+    <img src="../assets/images/keyboard-right.jpeg" alt="Right half of Dactyl Manuform keyboard" loading="lazy" />
+    <figcaption>right half</figcaption>
+  </figure>
+</div>
 
 ## keymaps
 ![Keyboard Keymaps](../assets/images/keyboard-keymap.svg)
