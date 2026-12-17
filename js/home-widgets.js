@@ -465,7 +465,7 @@
     var startHour = earliestDose.hour;
     var spanHours = 14;
     var endHour = startHour + spanHours;
-    var steps = 96;
+    var steps = 240;
 
     activeCurves.forEach(function (c) {
       var peak = 0.0001;
