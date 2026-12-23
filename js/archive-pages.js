@@ -432,7 +432,7 @@
       var pipSz = matDays <= 14 ? 11 : 8;
       var pipGap = matDays <= 14 ? 3 : 2;
 
-      var consistencyRows = subs.filter(function (s) { return !s.paused; }).map(function (s) {
+      var consistencyRows = subs.filter(function (s) { return !s.paused && s.schedule === 'daily'; }).map(function (s) {
         var sLogs = rangeLogs.filter(function (l) { return l.subId === s.id; });
         var byYmd = {};
         sLogs.forEach(function (l) {
@@ -449,7 +449,6 @@
           return '<span title="' + escHtml(y.split('-').reverse().join('-') + (hit ? (' · ' + hit) : ' · missed')) + '" style="display:inline-block;width:' + pipSz + 'px;height:' + pipSz + 'px;' +
             (hit ? ('background:' + col + ';border:1px solid ' + col + ';') : 'background:transparent;border:1px solid #dcc7da;') + '"></span>';
         }).join('');
-        if (!dCount && s.schedule === 'as-taken') return null;
         var pct = Math.round((dCount / matDays) * 100);
         return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed #ece0eb;flex-wrap:wrap;">' +
           '<span style="min-width:110px;display:inline-flex;align-items:center;gap:6px;"><span class="tab-dot" style="background:' + safeColor(s.color) + '"></span><span>' + escHtml(s.name) + '</span></span>' +
