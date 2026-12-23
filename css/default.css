@@ -2475,3 +2475,57 @@ pre a {
     font-size: 0.68rem;
   }
 }
+
+/* Shared Piru Info Popover (identical to dash.nirmitjoshi.com) */
+.info-tip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.info-tip-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  background: var(--surface-tint);
+  color: var(--rp-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 0;
+}
+
+.info-tip-btn:hover,
+.info-tip-wrap.is-open .info-tip-btn {
+  border-color: var(--border-plum);
+  color: var(--rp-text);
+  background: #fefafd;
+}
+
+.info-tip-pop {
+  display: none;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 40;
+  padding: 5px 9px;
+  background: #fefafd;
+  border: 1px solid var(--border-plum);
+  box-shadow: 2px 2px 0 var(--shadow-plum);
+  color: var(--rp-text);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  white-space: nowrap;
+}
+
+.info-tip-wrap:hover .info-tip-pop,
+.info-tip-wrap.is-open .info-tip-pop {
+  display: block;
+}

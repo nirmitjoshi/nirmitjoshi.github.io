@@ -66,8 +66,7 @@ permalink: /
         <span class="pbox-pip" aria-hidden="true"></span>
         <span>body &amp; sleep</span>
       </span>
-      <span class="pbox-actions" style="display:inline-flex;align-items:center;gap:10px;">
-        <span class="pbox-meta" id="home-health-sync">awaiting sync</span>
+      <span class="pbox-actions">
         <a class="music-ext-link" href="/health.html">
           <span>graphs</span>
           <svg class="arrow-icon arrow-icon--sm" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
@@ -82,9 +81,10 @@ permalink: /
         <span class="status-square" aria-hidden="true"></span>
         <span id="home-health-date">latest</span>
       </span>
-      <span style="display:inline-flex;align-items:center;gap:6px;">
-        <span id="home-health-note"></span>
-        <span id="home-health-info" title="Tracked with WHOOP 4.0" style="display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border:1px solid var(--border-soft);font-family:var(--font-mono);font-size:0.56rem;line-height:1;color:var(--rp-muted);cursor:help;">i</span>
+      <span class="info-tip-wrap" id="home-health-tip">
+        <span id="home-health-sync">awaiting sync</span>
+        <button type="button" class="info-tip-btn" id="home-health-info" aria-label="Device info">i</button>
+        <span class="info-tip-pop">tracked with whoop 4.0</span>
       </span>
     </div>
   </div>

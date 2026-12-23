@@ -119,17 +119,17 @@
     if (!body) return;
 
     var latest = data && data.latest;
-    var noteEl = document.getElementById('home-health-note');
+    var tipWrap = document.getElementById('home-health-tip');
     var syncText = (data && data.lastSyncedAt)
       ? ('synced ' + formatDateDMY(data.lastSyncedAt).replace(/^(\d{2}-\d{2})-\d{4}\s+/, '$1 '))
       : 'awaiting sync';
 
     if (syncEl) syncEl.textContent = syncText;
-    if (infoEl) {
-      infoEl.title = 'Tracked with WHOOP 4.0 · ' + syncText;
-      infoEl.onmouseenter = function () { if (noteEl) noteEl.textContent = 'whoop 4.0'; };
-      infoEl.onmouseleave = function () { if (noteEl) noteEl.textContent = ''; };
-      infoEl.onclick = function () { if (noteEl) noteEl.textContent = noteEl.textContent ? '' : 'whoop 4.0'; };
+    if (infoEl && tipWrap) {
+      infoEl.onclick = function (e) {
+        e.stopPropagation();
+        tipWrap.classList.toggle('is-open');
+      };
     }
 
     if (!latest) {
