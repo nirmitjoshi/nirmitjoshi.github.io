@@ -1,6 +1,6 @@
 /* ==========================================================================
    Public Blog Homepage Widgets:
-     1. Logs / Quotes (capped at HOME_LOGS_LIMIT, dd-mm-yyyy HH:MM, strict wrapping)
+     1. Body & Sleep Overview (WHOOP 4.0 via Worker)
      2. Music Player (Spotify via Worker, horizontal marquee, vinyl fallback art)
      3. Daily Intake (Today PK curve + Mon-Sun bars)
    ========================================================================== */
@@ -8,7 +8,6 @@
 (function () {
   'use strict';
 
-  var HOME_LOGS_LIMIT = 6;
   var isLocalDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
   var params = isLocalDev ? new URLSearchParams(window.location.search) : new URLSearchParams();
 
@@ -18,7 +17,7 @@
 
   var CONFIG = {
     apiBase: apiBase,
-    notesApiUrl: params.get('notes_api') || (apiBase ? apiBase + '/public/notes?limit=' + HOME_LOGS_LIMIT : ''),
+    healthApiUrl: params.get('health_api') || (apiBase ? apiBase + '/public/health?days=7' : '/api/public/health?days=7'),
     intakeApiUrl: params.get('intake_api') || (apiBase ? apiBase + '/public/intakes?tz=' + tzOffsetMin : ''),
     musicApiUrl: params.get('music_api') || (apiBase ? apiBase + '/public/music' : ''),
     musicPollMs: 30000
@@ -102,112 +101,83 @@
     return formatTime12FromHM(parseInt(p[0], 10) || 0, parseInt(p[1], 10) || 0);
   }
 
-  function appendTextWithLinks(parent, text) {
-    var urlRegex = /(https?:\/\/[^\s]+)/g;
-    var lastIndex = 0;
-    var match;
-    while ((match = urlRegex.exec(text)) !== null) {
-      if (match.index > lastIndex) {
-        parent.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
-      }
-      var rawUrl = match[0];
-      var trailing = '';
-      while (/[).,!?:;]$/.test(rawUrl)) {
-        trailing = rawUrl.slice(-1) + trailing;
-        rawUrl = rawUrl.slice(0, -1);
-      }
-      var a = document.createElement('a');
-      a.href = rawUrl;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.textContent = rawUrl.replace(/^https?:\/\//, '');
-      parent.appendChild(a);
-      if (trailing) parent.appendChild(document.createTextNode(trailing));
-      lastIndex = match.index + match[0].length;
-    }
-    if (lastIndex < text.length) {
-      parent.appendChild(document.createTextNode(text.slice(lastIndex)));
-    }
+  function fmtSleepHM(mins) {
+    if (mins == null || !isFinite(mins)) return '-';
+    var m = Math.round(mins);
+    return Math.floor(m / 60) + 'h ' + pad2(m % 60) + 'm';
   }
 
   /* ------------------------------------------------------------------------
-     1. LOGS / QUOTES WIDGET (Capped at HOME_LOGS_LIMIT)
+     1. BODY & SLEEP OVERVIEW WIDGET (WHOOP 4.0)
      ------------------------------------------------------------------------ */
 
-  function renderNotes(notes, totalCount) {
-    var feed = document.getElementById('logs-feed');
-    var recentEl = document.getElementById('logs-recent-label');
-    var countEl = document.getElementById('logs-count');
-    if (!feed) return;
+  function renderHomeHealth(data) {
+    var body = document.getElementById('home-health-body');
+    var dateEl = document.getElementById('home-health-date');
+    var syncEl = document.getElementById('home-health-sync');
+    var infoEl = document.getElementById('home-health-info');
+    if (!body) return;
 
-    feed.textContent = '';
-    var shown = (notes || []).slice(0, HOME_LOGS_LIMIT);
-    var total = typeof totalCount === 'number' ? totalCount : shown.length;
+    var latest = data && data.latest;
+    var syncText = (data && data.lastSyncedAt)
+      ? ('synced ' + formatDateDMY(data.lastSyncedAt).replace(/^(\d{2}-\d{2})-\d{4}\s+/, '$1 '))
+      : 'awaiting sync';
 
-    if (recentEl) recentEl.textContent = 'recent (' + shown.length + ')';
+    if (syncEl) syncEl.textContent = syncText;
+    if (infoEl) {
+      infoEl.title = 'Tracked with WHOOP 4.0 · ' + syncText;
+      infoEl.onmouseenter = function () { if (syncEl) syncEl.textContent = 'tracked with whoop 4.0'; };
+      infoEl.onmouseleave = function () { if (syncEl) syncEl.textContent = syncText; };
+      infoEl.onclick = function () { if (syncEl) syncEl.textContent = syncEl.textContent === 'tracked with whoop 4.0' ? syncText : 'tracked with whoop 4.0'; };
+    }
 
-    if (!shown.length) {
-      var empty = document.createElement('div');
-      empty.className = 'log-empty';
-      empty.textContent = 'no entries yet.';
-      feed.appendChild(empty);
-      if (countEl) countEl.textContent = '0 entries';
+    if (!latest) {
+      body.innerHTML = '<div class="log-empty">sleep and recovery data will appear here once synced.</div>';
+      if (dateEl) dateEl.textContent = 'latest';
       return;
     }
 
-    shown.forEach(function (note) {
-      var item = document.createElement('div');
-      item.className = 'log-item';
+    if (dateEl) dateEl.textContent = latest.date.split('-').reverse().join('-');
 
-      var p = document.createElement('p');
-      p.className = 'log-line';
+    var deep = latest.deepMin || 0, rem = latest.remMin || 0, light = latest.lightMin || 0, awake = latest.awakeMin || 0;
+    var tot = deep + rem + light + awake;
+    var stageHtml = tot > 0
+      ? '<div style="margin-top:12px;">' +
+          '<div style="display:flex;height:9px;border:1px solid #dcc7da;overflow:hidden;">' +
+            '<div style="width:' + ((deep / tot) * 100).toFixed(1) + '%;background:#5c6a94;"></div>' +
+            '<div style="width:' + ((rem / tot) * 100).toFixed(1) + '%;background:#7c5894;"></div>' +
+            '<div style="width:' + ((light / tot) * 100).toFixed(1) + '%;background:#b45372;opacity:0.55;"></div>' +
+            '<div style="width:' + ((awake / tot) * 100).toFixed(1) + '%;background:#dcc7da;"></div>' +
+          '</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:6px;font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;">' +
+            '<span>deep ' + fmtSleepHM(deep) + '</span><span>rem ' + fmtSleepHM(rem) + '</span><span>light ' + fmtSleepHM(light) + '</span>' +
+          '</div>' +
+        '</div>'
+      : '';
 
-      var prefix = document.createElement('span');
-      prefix.className = 'log-prefix';
+    var cell = function (lbl, val, col) {
+      return '<div style="padding:8px 10px;border:1px solid #dcc7da;background:#fefafd;">' +
+        '<div style="font-family:Geist Mono,monospace;font-size:0.66rem;color:#9a86a2;">' + lbl + '</div>' +
+        '<div style="font-family:Geist Mono,monospace;font-size:1rem;font-weight:500;color:' + (col || '#32223c') + ';margin-top:2px;">' + val + '</div>' +
+      '</div>';
+    };
 
-      var glyph = document.createElement('span');
-      glyph.className = 'log-glyph';
-      glyph.textContent = '$';
-      prefix.appendChild(glyph);
-      prefix.appendChild(document.createTextNode(formatDateDMY(note.created_at)));
-
-      var body = document.createElement('span');
-      body.className = 'log-text';
-      appendTextWithLinks(body, note.text || '');
-
-      p.appendChild(prefix);
-      p.appendChild(body);
-      item.appendChild(p);
-
-      if (note.source) {
-        var src = document.createElement('span');
-        src.className = 'log-source';
-        src.textContent = '— ' + note.source;
-        item.appendChild(src);
-      }
-
-      feed.appendChild(item);
-    });
-
-    if (countEl) {
-      countEl.textContent = total + (total === 1 ? ' entry' : ' entries');
-    }
+    body.innerHTML =
+      '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">' +
+        cell('recovery', latest.recovery != null ? (latest.recovery + '%') : '-', '#7c5894') +
+        cell('sleep', fmtSleepHM(latest.sleepMin), '#5c6a94') +
+        cell('hrv', latest.hrv != null ? (Math.round(latest.hrv) + ' ms') : '-', '#b45372') +
+        cell('rhr', latest.rhr != null ? (Math.round(latest.rhr) + ' bpm') : '-', '#32223c') +
+        (latest.steps != null ? cell('steps', Math.round(latest.steps).toLocaleString(), '#32223c') : '') +
+        (latest.workoutMin != null ? cell('workout', Math.round(latest.workoutMin) + ' min', '#32223c') : '') +
+      '</div>' + stageHtml;
   }
 
-  function initNotes() {
-    var url = CONFIG.notesApiUrl || '/api/public/notes?limit=' + HOME_LOGS_LIMIT;
-    fetch(url, { headers: { Accept: 'application/json' } })
-      .then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
-      .then(function (data) {
-        var list = Array.isArray(data) ? data : data.notes || [];
-        renderNotes(list, typeof data.total === 'number' ? data.total : list.length);
-      })
-      .catch(function () {
-        renderNotes([], 0);
-      });
+  function initHomeHealth() {
+    fetch(CONFIG.healthApiUrl, { headers: { Accept: 'application/json' } })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(renderHomeHealth)
+      .catch(function () { renderHomeHealth({ latest: null }); });
   }
 
   /* ------------------------------------------------------------------------
@@ -782,7 +752,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
-    initNotes();
+    initHomeHealth();
     initMusic();
     initIntake();
     window.addEventListener('resize', updateTrackMarquee);

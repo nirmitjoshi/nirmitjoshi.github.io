@@ -142,115 +142,6 @@
      /logs.html
      ------------------------------------------------------------------------ */
 
-  function initLogsArchive() {
-    var listEl = document.getElementById('archive-logs-list');
-    var searchEl = document.getElementById('archive-logs-search');
-    var monthMount = document.getElementById('archive-logs-month-picker');
-    var pillsEl = document.getElementById('archive-logs-pills');
-    var countEl = document.getElementById('archive-logs-count');
-    if (!listEl) return;
-
-    var allNotes = [];
-    var activeType = 'all';
-    var activeMonth = 'all';
-    var monthPicker = monthMount
-      ? createPiruSelect(monthMount, [{ value: 'all', label: 'all months' }], 'all', function (v) { activeMonth = v; render(); })
-      : null;
-
-    function populateMonths(notes) {
-      if (!monthPicker) return;
-      var seen = {}, opts = [{ value: 'all', label: 'all months' }];
-      notes.forEach(function (n) {
-        var mk = monthKeyYM(n.created_at);
-        if (mk && !seen[mk]) { seen[mk] = true; opts.push({ value: mk, label: monthLabelMY(mk) }); }
-      });
-      monthPicker.setOptions(opts, 'all');
-    }
-
-    function render() {
-      var q = (searchEl ? searchEl.value : '').trim().toLowerCase();
-      var filtered = allNotes.filter(function (n) {
-        if (activeType === 'quotes' && !n.source) return false;
-        if (activeType === 'notes' && n.source) return false;
-        if (activeMonth !== 'all' && monthKeyYM(n.created_at) !== activeMonth) return false;
-        if (q && ((n.text || '') + ' ' + (n.source || '')).toLowerCase().indexOf(q) === -1) return false;
-        return true;
-      });
-
-      listEl.textContent = '';
-      if (countEl) countEl.textContent = filtered.length + (filtered.length === 1 ? ' entry' : ' entries');
-      if (!filtered.length) {
-        var empty = document.createElement('div');
-        empty.className = 'log-empty';
-        empty.textContent = 'no matching logs found.';
-        listEl.appendChild(empty);
-        return;
-      }
-
-      filtered.forEach(function (note) {
-        var item = document.createElement('div');
-        item.className = 'log-item';
-        var p = document.createElement('p');
-        p.className = 'log-line';
-        var prefix = document.createElement('span');
-        prefix.className = 'log-prefix';
-        var glyph = document.createElement('span');
-        glyph.className = 'log-glyph';
-        glyph.textContent = '$';
-        prefix.appendChild(glyph);
-        prefix.appendChild(document.createTextNode(formatDateDMY12(note.created_at)));
-        var body = document.createElement('span');
-        body.className = 'log-text';
-        appendTextWithLinks(body, note.text || '');
-        p.appendChild(prefix); p.appendChild(body); item.appendChild(p);
-        if (note.source) {
-          var src = document.createElement('span');
-          src.className = 'log-source';
-          src.textContent = '— ' + note.source;
-          item.appendChild(src);
-        }
-        listEl.appendChild(item);
-      });
-    }
-
-    if (searchEl) searchEl.addEventListener('input', render);
-    if (pillsEl) {
-      pillsEl.addEventListener('click', function (e) {
-        var btn = e.target.closest('[data-filter]');
-        if (!btn) return;
-        activeType = btn.dataset.filter;
-        pillsEl.querySelectorAll('.filter-pill').forEach(function (b) { b.classList.toggle('is-active', b === btn); });
-        render();
-      });
-    }
-
-    var url = apiBase ? apiBase + '/public/notes?limit=500' : '/api/public/notes?limit=500';
-    fetch(url, { headers: { Accept: 'application/json' } })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (data) { allNotes = Array.isArray(data) ? data : data.notes || []; populateMonths(allNotes); render(); })
-      .catch(function () { allNotes = []; populateMonths(allNotes); render(); });
-  }
-
-  /* ------------------------------------------------------------------------
-     /meds.html — Modeled Levels Over Time, Modeled As Active, Patterns
-     (Days Used, Cumulative Exposure Sparklines, Active Together Co-Exposure)
-     ------------------------------------------------------------------------ */
-
-  var MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-  function escHtml(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
-  function safeColor(c) {
-    var s = String(c || '').trim();
-    return /^#[0-9a-fA-F]{6}$/.test(s) ? s : '#7c5894';
-  }
 
   /* Exact Piru PKModel equations (Shared/Engines/PKModel.swift):
      - fractionRemainingInBody: gut + central compartment (used by BodyLevelsManager & ActiveSubstanceCalculator)
@@ -771,17 +662,16 @@
 
           var sleepSvg = buildPubSleepSvg(list);
           var hrvSvg = buildPubHrvRhrSvg(list);
-          var nutSvg = buildPubBarSvg(nut, function (d) { return d.kcal; }, function (d) { return d.date.split('-').reverse().join('-').slice(0, 5) + ' · ' + d.kcal + ' kcal · ' + d.proteinG + 'g P'; }, '#b45372', 2000, 'pub-food-ro');
+
+          var infoIcon = '<span class="pip-hit" data-target="pub-sync-ro" data-readout="tracked with whoop 4.0" title="Tracked with WHOOP 4.0" style="display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border:1px solid #dcc7da;font-family:Geist Mono,monospace;font-size:0.62rem;color:#756180;cursor:help;margin-left:5px;">i</span>';
 
           mountEl.innerHTML =
             '<div class="pbox pbox--window" style="margin-bottom:14px;">' +
-              '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>body &amp; sleep</span></span><span class="pbox-actions"><span class="pbox-meta">' + (latest ? latest.date.split('-').reverse().join('-') : ('last ' + days + 'd')) + '</span></span></div>' +
+              '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>body &amp; sleep</span>' + infoIcon + '</span><span class="pbox-actions"><span class="pbox-meta" id="pub-sync-ro" data-default="' + escHtml(syncLabel) + '">' + escHtml(syncLabel) + '</span></span></div>' +
               '<div class="meds-chart-body">' + bodyHtml + '</div>' +
-              '<div class="pbox-footer"><span class="pbox-footer-left"><span class="status-square" aria-hidden="true"></span><span>tracked with whoop 4.0</span></span><span>' + escHtml(syncLabel) + '</span></div>' +
             '</div>' +
             (sleepSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>sleep stages</span></span><span class="pbox-actions"><span class="pbox-meta" id="pub-sleep-ro" data-default="last ' + days + 'd · hover/tap">last ' + days + 'd · hover/tap</span></span></div><div class="meds-chart-body">' + sleepSvg + '</div></div>' : '') +
-            (hrvSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>hrv &amp; rhr</span></span><span class="pbox-actions"><span class="pbox-meta" id="pub-hrv-ro" data-default="hrv ms · rhr bpm">hrv ms · rhr bpm</span></span></div><div class="meds-chart-body">' + hrvSvg + '</div></div>' : '') +
-            (nutSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>nutrition</span></span><span class="pbox-actions"><span class="pbox-meta" id="pub-food-ro" data-default="daily kcal · hover/tap">daily kcal · hover/tap</span></span></div><div class="meds-chart-body">' + nutSvg + '</div></div>' : '');
+            (hrvSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>hrv &amp; rhr</span></span><span class="pbox-actions"><span class="pbox-meta" id="pub-hrv-ro" data-default="hrv ms · rhr bpm">hrv ms · rhr bpm</span></span></div><div class="meds-chart-body">' + hrvSvg + '</div></div>' : '');
           bindPubScrub(mountEl);
         })
         .catch(function () { mountEl.innerHTML = '<div class="log-empty">unable to load health metrics.</div>'; });
@@ -799,7 +689,6 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
-    initLogsArchive();
     initHealthPage();
     initMedsArchive();
   });
