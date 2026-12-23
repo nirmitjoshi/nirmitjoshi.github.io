@@ -1,6 +1,6 @@
 ---
 title: Intake History
-description: Modeled active levels, patterns, and cumulative exposure
+description: Active levels and intake consistency
 permalink: /meds.html
 ---
 

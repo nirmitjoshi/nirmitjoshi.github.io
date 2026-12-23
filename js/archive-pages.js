@@ -374,76 +374,7 @@
       var rangeLogs = parsedLogs.filter(function (l) { return l.ms >= startMs && l.ms <= nowMs + 3600000; });
       var curveSubs = subs.filter(function (s) { return s.type === 'curve'; });
 
-      // 1. Modeled levels over time (Stacked multi-day PK curves)
-      var plotDays = Math.min(rangeDays, activeRange === '7' ? 7 : (activeRange === '30' ? 14 : 30));
-      var plotStartD = new Date(nowMs);
-      plotStartD.setHours(0, 0, 0, 0);
-      plotStartD.setDate(plotStartD.getDate() - (plotDays - 1));
-      var plotStartMs = plotStartD.getTime();
-      var plotEndMs = nowMs;
-      var plotSpanMs = Math.max(3600000, plotEndMs - plotStartMs);
-
-      var tracks = curveSubs.map(function (s) {
-        if (!(Number(s.halfLifeHours) > 0)) return null;
-        var sLogs = parsedLogs.filter(function (l) { return l.subId === s.id && l.ms <= plotEndMs; });
-        var windowDoseCount = sLogs.filter(function (l) { return l.ms >= plotStartMs; }).length;
-        if (!sLogs.length) return null;
-        var ke = piruKe(s.halfLifeHours);
-        var ka = piruKa(s, ke);
-        var samples = 160, pts = [], maxV = 0;
-        for (var i = 0; i <= samples; i++) {
-          var tMs = plotStartMs + (plotSpanMs * i) / samples;
-          var v = 0;
-          for (var j = 0; j < sLogs.length; j++) {
-            if (tMs >= sLogs[j].ms) {
-              var dtH = (tMs - sLogs[j].ms) / 3600000;
-              v += sLogs[j].amount * piruFractionRemaining(dtH, ka, ke);
-            }
-          }
-          if (v > maxV) maxV = v;
-          pts.push({ tMs: tMs, v: v });
-        }
-        return maxV > 0 ? { sub: s, pts: pts, maxV: maxV, doseCount: windowDoseCount } : null;
-      }).filter(Boolean).sort(function (a, b) {
-        return a.doseCount !== b.doseCount ? (b.doseCount - a.doseCount) : (b.maxV - a.maxV);
-      });
-
-      var levelsHtml = '';
-      if (tracks.length) {
-        var W = 620, lblW = 98, padR = 12, padT = 8, padB = 22, rowH = 38, rowGap = 10;
-        var H = padT + tracks.length * rowH + Math.max(0, tracks.length - 1) * rowGap + padB;
-        var plotW = W - lblW - padR;
-        var xOf = function (ms) { return lblW + ((ms - plotStartMs) / plotSpanMs) * plotW; };
-        var dayLines = '', dayLabels = '';
-        var labelStep = plotDays <= 7 ? 1 : (plotDays <= 14 ? 2 : 5);
-        for (var dIdx = 0; dIdx < plotDays; dIdx++) {
-          var dm = new Date(plotStartMs + dIdx * 86400000);
-          var dx = xOf(dm.getTime()).toFixed(1);
-          dayLines += '<line x1="' + dx + '" x2="' + dx + '" y1="' + padT + '" y2="' + (H - padB) + '" stroke="#dcc7da" stroke-width="0.9" stroke-dasharray="2 3"/>';
-          if (dIdx % labelStep === 0 || dIdx === plotDays - 1) {
-            dayLabels += '<text x="' + (Number(dx) + 2) + '" y="' + (H - 6) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' +
-              dm.getDate() + ' ' + MONTH_SHORT[dm.getMonth()] + '</text>';
-          }
-        }
-        var trackSvgs = tracks.map(function (tr, idx) {
-          var baseY = padT + idx * (rowH + rowGap) + rowH;
-          var usableH = rowH - 6;
-          var coords = tr.pts.map(function (pt) {
-            return xOf(pt.tMs).toFixed(1) + ',' + (baseY - (pt.v / tr.maxV) * usableH).toFixed(1);
-          });
-          var nameShort = tr.sub.name.length > 13 ? tr.sub.name.slice(0, 12) + '…' : tr.sub.name;
-          var trCol = safeColor(tr.sub.color);
-          return '<text x="' + (lblW - 8) + '" y="' + (baseY - usableH * 0.35).toFixed(1) + '" text-anchor="end" fill="#756180" font-family="Geist Mono, monospace" font-size="9.5">' + escHtml(nameShort) + '</text>' +
-            '<line x1="' + lblW + '" x2="' + (W - padR) + '" y1="' + baseY + '" y2="' + baseY + '" stroke="' + trCol + '" stroke-opacity="0.35" stroke-width="1"/>' +
-            '<path d="M ' + lblW + ',' + baseY + ' L ' + coords.join(' L ') + ' L ' + (W - padR) + ',' + baseY + ' Z" fill="' + trCol + '" fill-opacity="0.22"/>' +
-            '<path d="M ' + coords.join(' L ') + '" fill="none" stroke="' + trCol + '" stroke-width="1.6" stroke-linejoin="round"/>';
-        }).join('');
-        levelsHtml = '<svg class="meds-history-svg" viewBox="0 0 ' + W + ' ' + H + '">' + dayLines + trackSvgs + dayLabels + '</svg>';
-      } else {
-        levelsHtml = '<div class="log-empty">no modeled levels logged in this window yet.</div>';
-      }
-
-      // 2. Modeled as Active right now (exact Piru ActiveSubstanceCalculator: fractionRemainingInBody + activeFloor = 0.03)
+      // 1. Modeled as Active right now (exact Piru ActiveSubstanceCalculator: fractionRemainingInBody + activeFloor = 0.03)
       var activeCards = curveSubs.map(function (s) {
         if (!(Number(s.halfLifeHours) > 0)) return null;
         var ke = piruKe(s.halfLifeHours);
@@ -477,13 +408,7 @@
       var activeHtml = activeCards.length
         ? activeCards.map(function (c) {
             var cCol = safeColor(c.sub.color);
-            var dosesHtml = c.contrib.length > 1
-              ? '<div class="active-med-doses">' + c.contrib.map(function (d) {
-                  var shortD = formatDateDMY12(d.log.takenAt).replace(/^(\d{2}-\d{2})-\d{4}\s+/, '$1 at ');
-                  return '<div class="active-med-dose-line"><span>' + escHtml(fmtAmt(d.log.amount) + ' ' + c.sub.unit) + '</span><span>' + escHtml(shortD) + '</span><span style="color:' + cCol + ';">' + escHtml(fmtAmt(d.rem) + ' ' + c.sub.unit + ' left') + '</span></div>';
-                }).join('') + '</div>'
-              : '';
-            var subLine = c.clearMs !== null ? (fmtAgo(c.lastAgoH) + ' · active until ' + fmtUntil(c.clearMs, nowMs)) : fmtAgo(c.lastAgoH);
+            var subLine = c.clearMs !== null ? (fmtAgo(c.lastAgoH) + ' · clears ' + fmtUntil(c.clearMs, nowMs)) : fmtAgo(c.lastAgoH);
             return '<div class="active-med-item">' +
               '<div class="active-med-top">' +
                 '<span class="active-med-name"><span class="tab-dot" style="background:' + cCol + '"></span>' + escHtml(c.sub.name) + '</span>' +
@@ -491,156 +416,53 @@
               '</div>' +
               '<div class="active-med-sub">' +
                 '<span>' + escHtml(subLine) + '</span>' +
-                '<span>' + c.pct + '% of ' + escHtml(fmtAmt(c.totalDose) + ' ' + c.sub.unit) + ' left</span>' +
+                '<span>' + c.pct + '% left</span>' +
               '</div>' +
               '<div class="active-med-bar"><div class="active-med-bar-fill" style="width:' + c.pct + '%;background:' + cCol + ';"></div></div>' +
-              dosesHtml +
             '</div>';
           }).join('')
         : '<div class="log-empty">nothing currently modeled as active.</div>';
 
-      // 3. Days used & longest break
-      var usedDays = {};
-      rangeLogs.forEach(function (l) { if (l.ymd) usedDays[l.ymd] = true; });
-      var daysUsed = Object.keys(usedDays).length;
-      var pctDays = Math.round((daysUsed / Math.max(1, rangeDays)) * 100);
-      var longestBreak = 0, curBreak = 0;
-      for (var bi = 0; bi < rangeDays; bi++) {
-        var ymdB = toYMD(new Date(startMs + bi * 86400000));
-        if (usedDays[ymdB]) curBreak = 0;
-        else { curBreak++; if (curBreak > longestBreak) longestBreak = curBreak; }
-      }
-
-      // 4. Cumulative exposure + sparklines
-      var cumulRows = subs.map(function (s) {
+      // 2. Consistency & Average Timing (meaningful signal instead of cumulative/co-exposure noise)
+      var consistencyRows = subs.filter(function (s) { return !s.paused; }).map(function (s) {
         var sLogs = rangeLogs.filter(function (l) { return l.subId === s.id; });
-        if (!sLogs.length) return null;
-        var total = Math.round(sLogs.reduce(function (a, l) { return a + l.amount; }, 0) * 100) / 100;
-        var buckets = Math.min(24, Math.max(6, rangeDays));
-        var span = Math.max(86400000, nowMs - startMs);
-        var pts = [];
-        for (var k = 0; k <= buckets; k++) {
-          var tMs = startMs + (span * k) / buckets;
-          var sum = 0;
-          for (var j = 0; j < sLogs.length; j++) if (sLogs[j].ms <= tMs) sum += sLogs[j].amount;
-          pts.push({ x: (k / buckets) * 120, y: 26 - (total > 0 ? (sum / total) * 22 : 0) });
-        }
-        var poly = pts.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' ');
-        var sCol = safeColor(s.color);
-        var spark = '<svg class="cumul-spark" viewBox="0 0 120 28">' +
-          '<polygon points="0,27 ' + poly + ' 120,27" fill="' + sCol + '" fill-opacity="0.22"/>' +
-          '<polyline points="' + poly + '" fill="none" stroke="' + sCol + '" stroke-width="1.6"/>' +
-        '</svg>';
-        return { sub: s, total: total, doses: sLogs.length, spark: spark };
-      }).filter(Boolean).sort(function (a, b) { return b.doses - a.doses; });
-
-      var cumulHtml = cumulRows.length
-        ? cumulRows.map(function (r) {
-            return '<div class="cumul-row">' +
-              '<div><div class="active-med-name"><span class="tab-dot" style="background:' + safeColor(r.sub.color) + '"></span>' + escHtml(r.sub.name) + '</div>' +
-              '<div class="cumul-meta">' + escHtml(fmtAmt(r.total) + ' ' + r.sub.unit) + ' · ' + r.doses + (r.doses === 1 ? ' dose' : ' doses') + '</div></div>' +
-              r.spark +
-            '</div>';
-          }).join('')
-        : '<div class="log-empty">no intakes logged in this range.</div>';
-
-      // 5. Active together (co-exposure overlap using exact Piru activeFloor = 0.03)
-      var activeCurvesInRange = curveSubs.filter(function (s) {
-        return Number(s.halfLifeHours) > 0 && parsedLogs.some(function (l) { return l.subId === s.id && l.ms <= nowMs; });
-      });
-      var coPairs = [];
-      if (activeCurvesInRange.length >= 2) {
-        var stepHours = rangeDays <= 14 ? 0.5 : 1;
-        var stepMs = stepHours * 3600000;
-        var logsBySid = {};
-        activeCurvesInRange.forEach(function (s) {
-          logsBySid[s.id] = parsedLogs.filter(function (l) { return l.subId === s.id && l.ms <= nowMs; });
+        var daySet = {};
+        var minsSum = 0;
+        sLogs.forEach(function (l) {
+          if (l.ymd) daySet[l.ymd] = true;
+          var dt = new Date(l.ms);
+          minsSum += dt.getHours() * 60 + dt.getMinutes();
         });
-        var pairHours = {};
-        for (var t = startMs; t <= nowMs; t += stepMs) {
-          var onNow = [];
-          for (var ci = 0; ci < activeCurvesInRange.length; ci++) {
-            var cs = activeCurvesInRange[ci], cLogs = logsBySid[cs.id];
-            var cke = piruKe(cs.halfLifeHours), cka = piruKa(cs, cke);
-            var isActiveAtT = false;
-            for (var li = 0; li < cLogs.length; li++) {
-              if (t >= cLogs[li].ms && piruFractionRemaining((t - cLogs[li].ms) / 3600000, cka, cke) > PIRU_ACTIVE_FLOOR) {
-                isActiveAtT = true;
-                break;
-              }
-            }
-            if (isActiveAtT) onNow.push(cs);
-          }
-          for (var a = 0; a < onNow.length; a++) {
-            for (var b = a + 1; b < onNow.length; b++) {
-              var key = onNow[a].id + '|' + onNow[b].id;
-              if (!pairHours[key]) pairHours[key] = { a: onNow[a], b: onNow[b], hours: 0 };
-              pairHours[key].hours += stepHours;
-            }
-          }
-        }
-        coPairs = Object.keys(pairHours).map(function (k) { return pairHours[k]; })
-          .filter(function (p) { return p.hours >= 0.5; })
-          .sort(function (x, y) { return y.hours - x.hours; })
-          .slice(0, 6);
-      }
-
-      var coHtml = coPairs.length
-        ? coPairs.map(function (p) {
-            var dur = p.hours >= 24 ? ((Math.round((p.hours / 24) * 10) / 10) + ' days') : ((Math.round(p.hours * 10) / 10) + 'h');
-            return '<div class="coactive-row">' +
-              '<span style="display:inline-flex;align-items:center;gap:6px;">' +
-                '<span class="tab-dot" style="background:' + safeColor(p.a.color) + '"></span>' +
-                '<span class="tab-dot" style="background:' + safeColor(p.b.color) + '"></span>' +
-                '<span>' + escHtml(p.a.name + ' · ' + p.b.name) + '</span>' +
-              '</span>' +
-              '<span class="coactive-dur">' + escHtml(dur) + '</span>' +
-            '</div>';
-          }).join('')
-        : '<div class="log-empty">no overlapping active windows in this range.</div>';
+        var dCount = Object.keys(daySet).length;
+        if (!dCount && s.schedule === 'as-taken') return null;
+        var pct = Math.min(100, Math.round((dCount / Math.max(1, rangeDays)) * 100));
+        var avgTime = sLogs.length ? formatTime12(Math.floor((minsSum / sLogs.length) / 60), Math.round((minsSum / sLogs.length) % 60)) : '-';
+        return '<div class="coactive-row">' +
+          '<span style="display:inline-flex;align-items:center;gap:6px;">' +
+            '<span class="tab-dot" style="background:' + safeColor(s.color) + '"></span>' +
+            '<span>' + escHtml(s.name) + '</span>' +
+          '</span>' +
+          '<span class="coactive-dur">' + dCount + '/' + rangeDays + 'd (' + pct + '%) · avg ' + escHtml(avgTime) + '</span>' +
+        '</div>';
+      }).filter(Boolean).join('');
 
       var rangeLbl = activeRange === 'all' ? 'all time' : ('last ' + activeRange + ' days');
 
       mountEl.innerHTML =
-        '<div class="pbox pbox--telemetry meds-chart-card">' +
+        '<div class="pbox pbox--window" style="margin-bottom:14px;">' +
           '<div class="pbox-header">' +
-            '<span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>modeled levels over time</span></span>' +
-            '<span class="pbox-actions"><span class="pbox-meta">' + escHtml(plotDays + 'd window') + '</span></span>' +
+            '<span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>active right now</span></span>' +
+            '<span class="pbox-actions"><span class="pbox-meta">pk model</span></span>' +
           '</div>' +
-          '<div class="meds-chart-body">' + levelsHtml + '</div>' +
-        '</div>' +
-
-        '<div class="insights-grid">' +
-          '<div class="pbox pbox--window">' +
-            '<div class="pbox-header">' +
-              '<span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>modeled as active</span></span>' +
-              '<span class="pbox-actions"><span class="pbox-meta">right now</span></span>' +
-            '</div>' +
-            '<div class="meds-chart-body">' + activeHtml + '</div>' +
-          '</div>' +
-
-          '<div class="insights-col">' +
-            '<div class="insights-stat-strip">' +
-              '<div class="insights-stat"><div class="insights-stat-label">days used</div><div class="insights-stat-val">' + daysUsed + ' <span class="insights-stat-sub">/ ' + rangeDays + '</span></div></div>' +
-              '<div class="insights-stat"><div class="insights-stat-label">of days</div><div class="insights-stat-val">' + pctDays + '%</div></div>' +
-              '<div class="insights-stat"><div class="insights-stat-label">longest break</div><div class="insights-stat-val">' + longestBreak + 'd</div></div>' +
-            '</div>' +
-            '<div class="pbox pbox--telemetry">' +
-              '<div class="pbox-header">' +
-                '<span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>active together</span></span>' +
-                '<span class="pbox-actions"><span class="pbox-meta">' + escHtml(rangeLbl) + '</span></span>' +
-              '</div>' +
-              '<div class="meds-chart-body">' + coHtml + '</div>' +
-            '</div>' +
-          '</div>' +
+          '<div class="meds-chart-body">' + activeHtml + '</div>' +
         '</div>' +
 
         '<div class="pbox pbox--telemetry">' +
           '<div class="pbox-header">' +
-            '<span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>cumulative exposure</span></span>' +
+            '<span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>adherence &amp; timing</span></span>' +
             '<span class="pbox-actions"><span class="pbox-meta">' + escHtml(rangeLbl) + '</span></span>' +
           '</div>' +
-          '<div class="meds-chart-body">' + cumulHtml + '</div>' +
+          '<div class="meds-chart-body">' + (consistencyRows || '<div class="log-empty">no intakes logged in this window.</div>') + '</div>' +
         '</div>';
     }
 
@@ -661,8 +483,89 @@
       .catch(function () { dataset = { substances: [], entries: [] }; render(); });
   }
 
+  function fmtSleepHM(mins) {
+    if (mins == null || !isFinite(mins)) return '-';
+    var m = Math.round(mins);
+    return Math.floor(m / 60) + 'h ' + pad2(m % 60) + 'm';
+  }
+
+  function initHealthPage() {
+    var mountEl = document.getElementById('public-health-body');
+    var rangeEl = document.getElementById('archive-meds-range');
+    if (!mountEl) return;
+
+    var days = 30;
+    function load() {
+      var url = (apiBase ? apiBase + '/public/health' : '/api/public/health') + '?days=' + days;
+      fetch(url, { headers: { Accept: 'application/json' } })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (data) {
+          var latest = data && data.latest;
+          var list = (data && data.days) ? data.days : [];
+          var nut = (data && data.nutrition) ? data.nutrition.slice().reverse().slice(0, 7) : [];
+
+          var bodyHtml = '';
+          if (!latest) {
+            bodyHtml = '<div class="log-empty">biometric data will appear here once synced.</div>';
+          } else {
+            var deep = latest.deepMin || 0, rem = latest.remMin || 0, light = latest.lightMin || 0, awake = latest.awakeMin || 0;
+            var tot = deep + rem + light + awake;
+            var stageHtml = tot > 0
+              ? '<div style="margin-top:10px;">' +
+                  '<div style="display:flex;height:9px;border:1px solid #dcc7da;overflow:hidden;">' +
+                    '<div style="width:' + ((deep / tot) * 100).toFixed(1) + '%;background:#5c6a94;"></div>' +
+                    '<div style="width:' + ((rem / tot) * 100).toFixed(1) + '%;background:#7c5894;"></div>' +
+                    '<div style="width:' + ((light / tot) * 100).toFixed(1) + '%;background:#b45372;opacity:0.55;"></div>' +
+                    '<div style="width:' + ((awake / tot) * 100).toFixed(1) + '%;background:#dcc7da;"></div>' +
+                  '</div>' +
+                  '<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:6px;font-family:Geist Mono,monospace;font-size:0.75rem;color:#756180;">' +
+                    '<span>deep ' + fmtSleepHM(deep) + '</span><span>rem ' + fmtSleepHM(rem) + '</span><span>light ' + fmtSleepHM(light) + '</span><span>awake ' + fmtSleepHM(awake) + '</span>' +
+                  '</div>' +
+                '</div>'
+              : '';
+            bodyHtml =
+              '<div class="insights-stat-strip" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin-bottom:0;">' +
+                '<div class="insights-stat"><div class="insights-stat-label">recovery</div><div class="insights-stat-val">' + (latest.recovery != null ? (latest.recovery + '%') : '-') + '</div></div>' +
+                '<div class="insights-stat"><div class="insights-stat-label">sleep</div><div class="insights-stat-val">' + escHtml(fmtSleepHM(latest.sleepMin)) + '</div></div>' +
+                '<div class="insights-stat"><div class="insights-stat-label">hrv</div><div class="insights-stat-val">' + (latest.hrv != null ? (Math.round(latest.hrv) + ' ms') : '-') + '</div></div>' +
+                '<div class="insights-stat"><div class="insights-stat-label">rhr</div><div class="insights-stat-val">' + (latest.rhr != null ? (Math.round(latest.rhr) + ' bpm') : '-') + '</div></div>' +
+              '</div>' + stageHtml;
+          }
+
+          var nutHtml = nut.length
+            ? nut.map(function (n) {
+                var p = n.date.split('-');
+                return '<div class="coactive-row"><span>' + p[2] + '-' + p[1] + '-' + p[0] + '</span><span class="coactive-dur">' + n.kcal + ' kcal · ' + n.proteinG + 'g protein</span></div>';
+              }).join('')
+            : '<div class="log-empty">no nutrition logs in this window.</div>';
+
+          mountEl.innerHTML =
+            '<div class="pbox pbox--window" style="margin-bottom:14px;">' +
+              '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>sleep &amp; recovery</span></span><span class="pbox-actions"><span class="pbox-meta">' + (latest ? latest.date.split('-').reverse().join('-') : ('last ' + days + 'd')) + '</span></span></div>' +
+              '<div class="meds-chart-body">' + bodyHtml + '</div>' +
+            '</div>' +
+            '<div class="pbox pbox--telemetry" style="margin-bottom:14px;">' +
+              '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>nutrition</span></span><span class="pbox-actions"><span class="pbox-meta">recent days</span></span></div>' +
+              '<div class="meds-chart-body">' + nutHtml + '</div>' +
+            '</div>';
+        })
+        .catch(function () { mountEl.innerHTML = '<div class="log-empty">unable to load health metrics.</div>'; });
+    }
+
+    if (rangeEl) {
+      rangeEl.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-range]');
+        if (!btn) return;
+        days = btn.dataset.range === '7' ? 7 : (btn.dataset.range === '90' ? 90 : 30);
+        load();
+      });
+    }
+    load();
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     initLogsArchive();
+    initHealthPage();
     initMedsArchive();
   });
 })();
