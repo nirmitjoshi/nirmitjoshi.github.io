@@ -446,7 +446,8 @@
           var hit = byYmd[y];
           if (hit) dCount++;
           var col = safeColor(s.color);
-          return '<span title="' + escHtml(y.split('-').reverse().join('-') + (hit ? (' · ' + hit) : ' · missed')) + '" style="display:inline-block;width:' + pipSz + 'px;height:' + pipSz + 'px;' +
+          var ro = s.name + ' · ' + y.split('-').reverse().join('-').slice(0, 5) + (hit ? (' · ' + hit) : ' · missed');
+          return '<span class="pip-hit" data-target="pub-cons-ro" data-readout="' + escHtml(ro) + '" title="' + escHtml(ro) + '" style="display:inline-block;cursor:pointer;width:' + pipSz + 'px;height:' + pipSz + 'px;' +
             (hit ? ('background:' + col + ';border:1px solid ' + col + ';') : 'background:transparent;border:1px solid #dcc7da;') + '"></span>';
         }).join('');
         var pct = Math.round((dCount / matDays) * 100);
@@ -508,13 +509,28 @@
         var cLegend = curveSeries.map(function (sr) {
           return '<span style="display:inline-flex;align-items:center;gap:5px;font-family:Geist Mono,monospace;font-size:0.72rem;color:#756180;"><span class="tab-dot" style="background:' + safeColor(sr.sub.color) + '"></span>' + escHtml(sr.sub.name) + '</span>';
         }).join('');
+        var cHits = [];
+        for (var hi = 0; hi <= 48; hi++) {
+          var hMs = dayStartMs + hi * 1800000;
+          var hx = cxOf(hMs).toFixed(1);
+          var hD = new Date(hMs);
+          var parts = curveSeries.map(function (sr) {
+            var idx = Math.min(240, Math.round((hi / 48) * 240));
+            var v = sr.pts[idx] ? sr.pts[idx].v : 0;
+            return v > 0.05 ? (sr.sub.name + ' ' + fmtAmt(v) + sr.sub.unit) : null;
+          }).filter(Boolean);
+          var ro = formatTime12(hD.getHours(), hD.getMinutes()) + (parts.length ? (' · ' + parts.join(' · ')) : ' · baseline');
+          cHits.push('<g class="chart-hit" data-x="' + hx + '" data-readout="' + escHtml(ro) + '" style="cursor:pointer;"><rect x="' + (Number(hx) - cPlotW / 96).toFixed(1) + '" y="' + cPadT + '" width="' + (cPlotW / 48).toFixed(1) + '" height="' + cPlotH + '" fill="transparent"/></g>');
+        }
         curveBoxHtml =
           '<div class="pbox pbox--telemetry" style="margin-bottom:14px;">' +
-            '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>today · plasma curve</span></span><span class="pbox-actions"><span class="pbox-meta">24h normalized</span></span></div>' +
+            '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>today · plasma curve</span></span><span class="pbox-actions"><span class="pbox-meta" id="pub-pk-ro" data-default="24h · hover/tap">24h · hover/tap</span></span></div>' +
             '<div class="meds-chart-body">' +
-              '<svg viewBox="0 0 ' + CW + ' ' + CH + '" style="width:100%;height:auto;display:block;">' +
+              '<svg class="scrub-svg" data-target="pub-pk-ro" viewBox="0 0 ' + CW + ' ' + CH + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
                 cGrid + cPaths +
                 '<line x1="' + cxOf(nowMs).toFixed(1) + '" x2="' + cxOf(nowMs).toFixed(1) + '" y1="' + cPadT + '" y2="' + (cPadT + cPlotH) + '" stroke="#b45372" stroke-width="1.2" stroke-dasharray="3 2"/>' +
+                '<line class="scrub-cursor" x1="0" x2="0" y1="' + cPadT + '" y2="' + (cPadT + cPlotH) + '" stroke="#9c7598" stroke-width="1" stroke-dasharray="2 2" style="display:none;"/>' +
+                cHits.join('') +
               '</svg>' +
               '<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;">' + cLegend + '</div>' +
             '</div>' +
@@ -536,10 +552,11 @@
         '<div class="pbox pbox--telemetry">' +
           '<div class="pbox-header">' +
             '<span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>consistency</span></span>' +
-            '<span class="pbox-actions"><span class="pbox-meta">' + escHtml(rangeLbl) + '</span></span>' +
+            '<span class="pbox-actions"><span class="pbox-meta" id="pub-cons-ro" data-default="' + escHtml(rangeLbl) + ' · hover/tap">' + escHtml(rangeLbl) + ' · hover/tap</span></span>' +
           '</div>' +
           '<div class="meds-chart-body">' + (consistencyRows || '<div class="log-empty">no intakes logged in this window.</div>') + '</div>' +
         '</div>';
+      bindPubScrub(mountEl);
     }
 
     if (rangeEl) {
@@ -594,9 +611,11 @@
       var p = r.date.split('-');
       var lbl = (i % step === 0 || i === list.length - 1)
         ? '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + p[2] + '-' + p[1] + '</text>' : '';
-      return '<g><title>' + r.date + ' · ' + fmtSleepHM(r.sleepMin) + '</title>' + segs + lbl + '</g>';
+      var ro = r.date.split('-').reverse().join('-').slice(0, 5) + ' · ' + fmtSleepHM(r.sleepMin) +
+        ((dH + rH + lH > 0) ? (' (deep ' + fmtSleepHM(r.deepMin) + ' · rem ' + fmtSleepHM(r.remMin) + ' · light ' + fmtSleepHM(r.lightMin) + ')') : '');
+      return '<g class="chart-hit" data-readout="' + escHtml(ro) + '" style="cursor:pointer;"><rect x="' + (padL + i * slotW).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/>' + segs + lbl + '</g>';
     }).join('');
-    return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;">' +
+    return '<svg class="scrub-svg" data-target="pub-sleep-ro" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + targetY + '" y2="' + targetY + '" stroke="#b45372" stroke-opacity="0.55" stroke-dasharray="3 3"/>' +
       '<text x="2" y="' + (Number(targetY) + 3) + '" fill="#b45372" font-family="Geist Mono, monospace" font-size="8.5">7.5h</text>' +
@@ -615,11 +634,16 @@
     var rMin = rv.length ? Math.max(30, Math.min.apply(null, rv) - 4) : 40, rMax = rv.length ? Math.max.apply(null, rv) + 4 : 90;
     var yH = function (v) { return padT + plotH - ((v - hMin) / Math.max(1, hMax - hMin)) * plotH; };
     var yR = function (v) { return padT + plotH - ((v - rMin) / Math.max(1, rMax - rMin)) * plotH; };
-    var hPts = [], rPts = [], dots = '';
+    var hPts = [], rPts = [], dots = '', hits = '', slotW = plotW / Math.max(1, list.length - 1);
     list.forEach(function (r, i) {
       var x = xOf(i).toFixed(1);
-      if (r.hrv != null) { hPts.push(x + ',' + yH(r.hrv).toFixed(1)); dots += '<circle cx="' + x + '" cy="' + yH(r.hrv).toFixed(1) + '" r="2.5" fill="#7c5894"><title>' + r.date + ' · HRV ' + Math.round(r.hrv) + ' ms</title></circle>'; }
-      if (r.rhr != null) { rPts.push(x + ',' + yR(r.rhr).toFixed(1)); dots += '<circle cx="' + x + '" cy="' + yR(r.rhr).toFixed(1) + '" r="2.5" fill="#b45372"><title>' + r.date + ' · RHR ' + Math.round(r.rhr) + ' bpm</title></circle>'; }
+      if (r.hrv != null) { hPts.push(x + ',' + yH(r.hrv).toFixed(1)); dots += '<circle cx="' + x + '" cy="' + yH(r.hrv).toFixed(1) + '" r="2.5" fill="#7c5894"/>'; }
+      if (r.rhr != null) { rPts.push(x + ',' + yR(r.rhr).toFixed(1)); dots += '<circle cx="' + x + '" cy="' + yR(r.rhr).toFixed(1) + '" r="2.5" fill="#b45372"/>'; }
+      var ro = r.date.split('-').reverse().join('-').slice(0, 5) +
+        (r.hrv != null ? (' · hrv ' + Math.round(r.hrv) + 'ms') : '') +
+        (r.rhr != null ? (' · rhr ' + Math.round(r.rhr) + 'bpm') : '') +
+        (r.recovery != null ? (' · rec ' + r.recovery + '%') : '');
+      hits += '<g class="chart-hit" data-x="' + x + '" data-readout="' + escHtml(ro) + '" style="cursor:pointer;"><rect x="' + (Number(x) - slotW / 2).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/></g>';
     });
     var lbls = list.map(function (r, i) {
       var step = list.length <= 7 ? 1 : (list.length <= 14 ? 2 : 5);
@@ -627,16 +651,17 @@
       var p = r.date.split('-');
       return '<text x="' + xOf(i).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + p[2] + '-' + p[1] + '</text>';
     }).join('');
-    return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;">' +
+    return '<svg class="scrub-svg" data-target="pub-hrv-ro" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
       (hv.length ? '<text x="2" y="' + (padT + 4) + '" fill="#7c5894" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(hMax) + '</text><text x="2" y="' + (padT + plotH) + '" fill="#7c5894" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(hMin) + '</text>' : '') +
       (rv.length ? '<text x="' + (W - 2) + '" y="' + (padT + 4) + '" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(rMax) + '</text><text x="' + (W - 2) + '" y="' + (padT + plotH) + '" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(rMin) + '</text>' : '') +
+      '<line class="scrub-cursor" x1="0" x2="0" y1="' + padT + '" y2="' + (padT + plotH) + '" stroke="#9c7598" stroke-width="1" stroke-dasharray="2 2" style="display:none;"/>' +
       (hPts.length >= 2 ? '<path d="M ' + hPts.join(' L ') + '" fill="none" stroke="#7c5894" stroke-width="1.8" stroke-linejoin="round"/>' : '') +
       (rPts.length >= 2 ? '<path d="M ' + rPts.join(' L ') + '" fill="none" stroke="#b45372" stroke-width="1.6" stroke-dasharray="4 2" stroke-linejoin="round"/>' : '') +
-      dots + lbls + '</svg>';
+      dots + lbls + hits + '</svg>';
   }
 
-  function buildPubBarSvg(items, valFn, labelFn, color, floorMax) {
+  function buildPubBarSvg(items, valFn, labelFn, color, floorMax, targetId) {
     if (!items.length) return '';
     var W = 620, H = 124, padL = 38, padR = 12, padT = 12, padB = 22;
     var plotW = W - padL - padR, plotH = H - padT - padB;
@@ -650,12 +675,47 @@
       var p = it.date.split('-');
       var lbl = (i % step === 0 || i === items.length - 1)
         ? '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + p[2] + '-' + p[1] + '</text>' : '';
-      return '<g><title>' + escHtml(labelFn(it)) + '</title><rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(1, padT + plotH - y).toFixed(1) + '" fill="' + color + '" fill-opacity="0.45" stroke="' + color + '" stroke-width="0.8"/>' + lbl + '</g>';
+      return '<g class="chart-hit" data-readout="' + escHtml(labelFn(it)) + '" style="cursor:pointer;"><rect x="' + (padL + i * slotW).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/><rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(1, padT + plotH - y).toFixed(1) + '" fill="' + color + '" fill-opacity="0.45" stroke="' + color + '" stroke-width="0.8"/>' + lbl + '</g>';
     }).join('');
-    return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;">' +
+    return '<svg class="scrub-svg" data-target="' + targetId + '" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
       '<text x="2" y="' + (padT + 5) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(maxV) + '</text>' +
       bars + '</svg>';
+  }
+
+  function bindPubScrub(root) {
+    root.querySelectorAll('.scrub-svg').forEach(function (svg) {
+      var target = document.getElementById(svg.dataset.target);
+      var cursor = svg.querySelector('.scrub-cursor');
+      var hits = svg.querySelectorAll('.chart-hit');
+      var activate = function (g) {
+        if (!g) return;
+        if (target) target.textContent = g.dataset.readout || target.dataset.default || '';
+        if (cursor && g.dataset.x) {
+          cursor.setAttribute('x1', g.dataset.x);
+          cursor.setAttribute('x2', g.dataset.x);
+          cursor.style.display = '';
+        }
+        hits.forEach(function (h) { h.style.opacity = h === g ? '1' : '0.45'; });
+      };
+      var reset = function () {
+        if (target && target.dataset.default) target.textContent = target.dataset.default;
+        if (cursor) cursor.style.display = 'none';
+        hits.forEach(function (h) { h.style.opacity = '1'; });
+      };
+      hits.forEach(function (g) {
+        g.addEventListener('pointerenter', function () { activate(g); });
+        g.addEventListener('click', function () { activate(g); });
+      });
+      svg.addEventListener('pointerleave', reset);
+    });
+    root.querySelectorAll('.pip-hit').forEach(function (pip) {
+      var target = document.getElementById(pip.dataset.target);
+      if (!target) return;
+      pip.addEventListener('pointerenter', function () { target.textContent = pip.dataset.readout || ''; });
+      pip.addEventListener('click', function () { target.textContent = pip.dataset.readout || ''; });
+      pip.addEventListener('pointerleave', function () { if (target.dataset.default) target.textContent = target.dataset.default; });
+    });
   }
 
   function initHealthPage() {
@@ -672,10 +732,13 @@
           var latest = data && data.latest;
           var list = (data && data.days) ? data.days : [];
           var nut = (data && data.nutrition) ? data.nutrition : [];
+          var syncLabel = (data && data.lastSyncedAt)
+            ? ('synced ' + formatDateDMY12(data.lastSyncedAt).replace(/^(\d{2}-\d{2})-\d{4}\s+/, '$1 '))
+            : 'awaiting first sync';
 
           var bodyHtml = '';
           if (!latest) {
-            bodyHtml = '<div class="log-empty">biometric data will appear here once synced.</div>';
+            bodyHtml = '<div class="log-empty">sleep and recovery data will appear here once synced.</div>';
           } else {
             var deep = latest.deepMin || 0, rem = latest.remMin || 0, light = latest.lightMin || 0, awake = latest.awakeMin || 0;
             var tot = deep + rem + light + awake;
@@ -693,11 +756,8 @@
                 '</div>'
               : '';
             var extraStats =
-              (latest.steps != null ? '<div class="insights-stat"><div class="insights-stat-label">steps</div><div class="insights-stat-val">' + Math.round(latest.steps).toLocaleString() + '</div></div>' : '') +
               (latest.workoutMin != null ? '<div class="insights-stat"><div class="insights-stat-label">workout</div><div class="insights-stat-val">' + Math.round(latest.workoutMin) + 'm</div></div>' : '') +
-              (latest.activeKcal != null ? '<div class="insights-stat"><div class="insights-stat-label">active kcal</div><div class="insights-stat-val">' + Math.round(latest.activeKcal) + '</div></div>' : '') +
-              (latest.rr != null ? '<div class="insights-stat"><div class="insights-stat-label">resp rate</div><div class="insights-stat-val">' + latest.rr.toFixed(1) + '</div></div>' : '') +
-              (latest.weightKg != null ? '<div class="insights-stat"><div class="insights-stat-label">weight</div><div class="insights-stat-val">' + latest.weightKg.toFixed(1) + ' kg</div></div>' : '');
+              (latest.steps != null ? '<div class="insights-stat"><div class="insights-stat-label">steps</div><div class="insights-stat-val">' + Math.round(latest.steps).toLocaleString() + '</div></div>' : '');
 
             bodyHtml =
               '<div class="insights-stat-strip" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin-bottom:0;">' +
@@ -711,19 +771,18 @@
 
           var sleepSvg = buildPubSleepSvg(list);
           var hrvSvg = buildPubHrvRhrSvg(list);
-          var moveRows = list.filter(function (d) { return d.steps != null && d.steps > 0; });
-          var moveSvg = buildPubBarSvg(moveRows, function (d) { return d.steps; }, function (d) { return d.date + ' · ' + Math.round(d.steps) + ' steps'; }, '#5c6a94', 8000);
-          var nutSvg = buildPubBarSvg(nut, function (d) { return d.kcal; }, function (d) { return d.date + ' · ' + d.kcal + ' kcal · ' + d.proteinG + 'g P'; }, '#b45372', 2000);
+          var nutSvg = buildPubBarSvg(nut, function (d) { return d.kcal; }, function (d) { return d.date.split('-').reverse().join('-').slice(0, 5) + ' · ' + d.kcal + ' kcal · ' + d.proteinG + 'g P'; }, '#b45372', 2000, 'pub-food-ro');
 
           mountEl.innerHTML =
             '<div class="pbox pbox--window" style="margin-bottom:14px;">' +
-              '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>biometrics</span></span><span class="pbox-actions"><span class="pbox-meta">' + (latest ? latest.date.split('-').reverse().join('-') : ('last ' + days + 'd')) + '</span></span></div>' +
+              '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>body &amp; sleep</span></span><span class="pbox-actions"><span class="pbox-meta">' + (latest ? latest.date.split('-').reverse().join('-') : ('last ' + days + 'd')) + '</span></span></div>' +
               '<div class="meds-chart-body">' + bodyHtml + '</div>' +
+              '<div class="pbox-footer"><span class="pbox-footer-left"><span class="status-square" aria-hidden="true"></span><span>tracked with whoop 4.0</span></span><span>' + escHtml(syncLabel) + '</span></div>' +
             '</div>' +
-            (sleepSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>sleep stages</span></span><span class="pbox-actions"><span class="pbox-meta">last ' + days + 'd</span></span></div><div class="meds-chart-body">' + sleepSvg + '</div></div>' : '') +
-            (hrvSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>hrv &amp; rhr</span></span><span class="pbox-actions"><span class="pbox-meta">hrv ms · rhr bpm</span></span></div><div class="meds-chart-body">' + hrvSvg + '</div></div>' : '') +
-            (moveSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>movement</span></span><span class="pbox-actions"><span class="pbox-meta">daily steps</span></span></div><div class="meds-chart-body">' + moveSvg + '</div></div>' : '') +
-            (nutSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>nutrition</span></span><span class="pbox-actions"><span class="pbox-meta">daily kcal</span></span></div><div class="meds-chart-body">' + nutSvg + '</div></div>' : '');
+            (sleepSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>sleep stages</span></span><span class="pbox-actions"><span class="pbox-meta" id="pub-sleep-ro" data-default="last ' + days + 'd · hover/tap">last ' + days + 'd · hover/tap</span></span></div><div class="meds-chart-body">' + sleepSvg + '</div></div>' : '') +
+            (hrvSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>hrv &amp; rhr</span></span><span class="pbox-actions"><span class="pbox-meta" id="pub-hrv-ro" data-default="hrv ms · rhr bpm">hrv ms · rhr bpm</span></span></div><div class="meds-chart-body">' + hrvSvg + '</div></div>' : '') +
+            (nutSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>nutrition</span></span><span class="pbox-actions"><span class="pbox-meta" id="pub-food-ro" data-default="daily kcal · hover/tap">daily kcal · hover/tap</span></span></div><div class="meds-chart-body">' + nutSvg + '</div></div>' : '');
+          bindPubScrub(mountEl);
         })
         .catch(function () { mountEl.innerHTML = '<div class="log-empty">unable to load health metrics.</div>'; });
     }

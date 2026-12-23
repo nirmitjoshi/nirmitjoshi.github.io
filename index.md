@@ -11,7 +11,7 @@ permalink: /
 </div>
 
 <section class="home-intro">
-  <p>I am Nirmit. I use this website to put down my thoughts on math, programming, low-level systems, and other things that interest me. You can read more about me <a href="/about.html">here</a>.</p>
+  <p>I am Nirmit. I use this website to put down my thoughts on math, programming, low-level systems, and other things that interest me. You can read more about me <a href="/about.html">here</a>, or check my live sleep, recovery, and intake log <a href="/health.html">here</a>.</p>
   <div class="home-links">
     <a class="chip-link" href="https://x.com/nirmitjoshi_" target="_blank" rel="noopener noreferrer">
       <span>X / Twitter</span>
