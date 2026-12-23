@@ -106,8 +106,8 @@ permalink: /
           <span id="intake-heading">intake · today</span>
         </span>
         <span class="pbox-actions">
-          <a class="music-ext-link" href="/meds.html">
-            <span>history</span>
+          <a class="music-ext-link" href="/health.html">
+            <span>health</span>
             <svg class="arrow-icon arrow-icon--sm" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
           </a>
         </span>

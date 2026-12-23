@@ -423,32 +423,109 @@
           }).join('')
         : '<div class="log-empty">nothing currently modeled as active.</div>';
 
-      // 2. Consistency & Average Timing (meaningful signal instead of cumulative/co-exposure noise)
+      // 2. Compact Consistency Dot-Matrix (replaces long text list)
+      var matDays = Math.min(30, Math.max(7, rangeDays));
+      var matYmds = [];
+      for (var mi = matDays - 1; mi >= 0; mi--) {
+        matYmds.push(toYMD(new Date(nowMs - mi * 86400000)));
+      }
+      var pipSz = matDays <= 14 ? 11 : 8;
+      var pipGap = matDays <= 14 ? 3 : 2;
+
       var consistencyRows = subs.filter(function (s) { return !s.paused; }).map(function (s) {
         var sLogs = rangeLogs.filter(function (l) { return l.subId === s.id; });
-        var daySet = {};
-        var minsSum = 0;
+        var byYmd = {};
         sLogs.forEach(function (l) {
-          if (l.ymd) daySet[l.ymd] = true;
-          var dt = new Date(l.ms);
-          minsSum += dt.getHours() * 60 + dt.getMinutes();
+          if (l.ymd && !byYmd[l.ymd]) {
+            var dt = new Date(l.ms);
+            byYmd[l.ymd] = formatTime12(dt.getHours(), dt.getMinutes());
+          }
         });
-        var dCount = Object.keys(daySet).length;
+        var dCount = 0;
+        var pips = matYmds.map(function (y) {
+          var hit = byYmd[y];
+          if (hit) dCount++;
+          var col = safeColor(s.color);
+          return '<span title="' + escHtml(y.split('-').reverse().join('-') + (hit ? (' · ' + hit) : ' · missed')) + '" style="display:inline-block;width:' + pipSz + 'px;height:' + pipSz + 'px;' +
+            (hit ? ('background:' + col + ';border:1px solid ' + col + ';') : 'background:transparent;border:1px solid #dcc7da;') + '"></span>';
+        }).join('');
         if (!dCount && s.schedule === 'as-taken') return null;
-        var pct = Math.min(100, Math.round((dCount / Math.max(1, rangeDays)) * 100));
-        var avgTime = sLogs.length ? formatTime12(Math.floor((minsSum / sLogs.length) / 60), Math.round((minsSum / sLogs.length) % 60)) : '-';
-        return '<div class="coactive-row">' +
-          '<span style="display:inline-flex;align-items:center;gap:6px;">' +
-            '<span class="tab-dot" style="background:' + safeColor(s.color) + '"></span>' +
-            '<span>' + escHtml(s.name) + '</span>' +
-          '</span>' +
-          '<span class="coactive-dur">' + dCount + '/' + rangeDays + 'd (' + pct + '%) · avg ' + escHtml(avgTime) + '</span>' +
+        var pct = Math.round((dCount / matDays) * 100);
+        return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed #ece0eb;flex-wrap:wrap;">' +
+          '<span style="min-width:110px;display:inline-flex;align-items:center;gap:6px;"><span class="tab-dot" style="background:' + safeColor(s.color) + '"></span><span>' + escHtml(s.name) + '</span></span>' +
+          '<span style="display:inline-flex;align-items:center;gap:' + pipGap + 'px;flex-wrap:nowrap;overflow-x:auto;">' + pips + '</span>' +
+          '<span class="coactive-dur" style="min-width:36px;text-align:right;">' + pct + '%</span>' +
         '</div>';
       }).filter(Boolean).join('');
 
-      var rangeLbl = activeRange === 'all' ? 'all time' : ('last ' + activeRange + ' days');
+      // 3. Today's 24h smooth Bateman plasma curve
+      var dayStart = new Date(nowMs);
+      dayStart.setHours(0, 0, 0, 0);
+      var dayStartMs = dayStart.getTime();
+      var dayEndMs = dayStartMs + 24 * 3600000;
+      var curveSeries = curveSubs.map(function (s) {
+        if (!(Number(s.halfLifeHours) > 0)) return null;
+        var sLogs = parsedLogs.filter(function (l) { return l.subId === s.id && l.ms >= dayStartMs - 24 * 3600000 && l.ms <= dayEndMs; });
+        if (!sLogs.length) return null;
+        var ke = piruKe(s.halfLifeHours), ka = piruKa(s, ke);
+        var steps = 240, pts = [], maxV = 0;
+        for (var k = 0; k <= steps; k++) {
+          var tMs = dayStartMs + (24 * 3600000 * k) / steps;
+          var v = 0;
+          for (var j = 0; j < sLogs.length; j++) {
+            if (tMs > sLogs[j].ms) {
+              var dtH = (tMs - sLogs[j].ms) / 3600000;
+              var c = Math.abs(ka - ke) < 1e-6
+                ? sLogs[j].amount * ke * dtH * Math.exp(-ke * dtH)
+                : sLogs[j].amount * (ka / (ka - ke)) * (Math.exp(-ke * dtH) - Math.exp(-ka * dtH));
+              if (c > 0) v += c;
+            }
+          }
+          if (v > maxV) maxV = v;
+          pts.push({ tMs: tMs, v: v });
+        }
+        return maxV > 0.01 ? { sub: s, pts: pts, maxV: maxV } : null;
+      }).filter(Boolean);
+
+      var curveBoxHtml = '';
+      if (curveSeries.length) {
+        var CW = 620, CH = 136, cPadL = 12, cPadR = 12, cPadT = 12, cPadB = 22;
+        var cPlotW = CW - cPadL - cPadR, cPlotH = CH - cPadT - cPadB;
+        var cxOf = function (ms) { return cPadL + ((ms - dayStartMs) / (24 * 3600000)) * cPlotW; };
+        var cGrid = [0, 6, 12, 18, 24].map(function (h) {
+          var x = cxOf(dayStartMs + h * 3600000).toFixed(1);
+          var lbl = h === 0 ? '12a' : (h === 12 ? '12p' : (h === 24 ? '12a' : (h < 12 ? (h + 'a') : ((h - 12) + 'p'))));
+          return '<line x1="' + x + '" x2="' + x + '" y1="' + cPadT + '" y2="' + (cPadT + cPlotH) + '" stroke="#ece0eb" stroke-width="1"/>' +
+            '<text x="' + x + '" y="' + (CH - 5) + '" text-anchor="' + (h === 0 ? 'start' : (h === 24 ? 'end' : 'middle')) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + lbl + '</text>';
+        }).join('');
+        var cPaths = curveSeries.map(function (sr) {
+          var col = safeColor(sr.sub.color);
+          var coords = sr.pts.map(function (pt) {
+            return cxOf(pt.tMs).toFixed(1) + ',' + (cPadT + cPlotH - (pt.v / sr.maxV) * (cPlotH - 4)).toFixed(1);
+          });
+          return '<path d="M ' + cPadL + ',' + (cPadT + cPlotH) + ' L ' + coords.join(' L ') + ' L ' + (CW - cPadR) + ',' + (cPadT + cPlotH) + ' Z" fill="' + col + '" fill-opacity="0.14"/>' +
+            '<path d="M ' + coords.join(' L ') + '" fill="none" stroke="' + col + '" stroke-width="1.7" stroke-linejoin="round"/>';
+        }).join('');
+        var cLegend = curveSeries.map(function (sr) {
+          return '<span style="display:inline-flex;align-items:center;gap:5px;font-family:Geist Mono,monospace;font-size:0.72rem;color:#756180;"><span class="tab-dot" style="background:' + safeColor(sr.sub.color) + '"></span>' + escHtml(sr.sub.name) + '</span>';
+        }).join('');
+        curveBoxHtml =
+          '<div class="pbox pbox--telemetry" style="margin-bottom:14px;">' +
+            '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>today · plasma curve</span></span><span class="pbox-actions"><span class="pbox-meta">24h normalized</span></span></div>' +
+            '<div class="meds-chart-body">' +
+              '<svg viewBox="0 0 ' + CW + ' ' + CH + '" style="width:100%;height:auto;display:block;">' +
+                cGrid + cPaths +
+                '<line x1="' + cxOf(nowMs).toFixed(1) + '" x2="' + cxOf(nowMs).toFixed(1) + '" y1="' + cPadT + '" y2="' + (cPadT + cPlotH) + '" stroke="#b45372" stroke-width="1.2" stroke-dasharray="3 2"/>' +
+              '</svg>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;">' + cLegend + '</div>' +
+            '</div>' +
+          '</div>';
+      }
+
+      var rangeLbl = 'last ' + matDays + ' days';
 
       mountEl.innerHTML =
+        curveBoxHtml +
         '<div class="pbox pbox--window" style="margin-bottom:14px;">' +
           '<div class="pbox-header">' +
             '<span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>active right now</span></span>' +
@@ -459,7 +536,7 @@
 
         '<div class="pbox pbox--telemetry">' +
           '<div class="pbox-header">' +
-            '<span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>adherence &amp; timing</span></span>' +
+            '<span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>consistency</span></span>' +
             '<span class="pbox-actions"><span class="pbox-meta">' + escHtml(rangeLbl) + '</span></span>' +
           '</div>' +
           '<div class="meds-chart-body">' + (consistencyRows || '<div class="log-empty">no intakes logged in this window.</div>') + '</div>' +
@@ -489,6 +566,99 @@
     return Math.floor(m / 60) + 'h ' + pad2(m % 60) + 'm';
   }
 
+  function buildPubSleepSvg(rows) {
+    var list = (rows || []).filter(function (d) { return d.sleepMin != null && d.sleepMin > 0; });
+    if (!list.length) return '';
+    var W = 620, H = 144, padL = 34, padR = 12, padT = 12, padB = 22;
+    var plotW = W - padL - padR, plotH = H - padT - padB;
+    var maxH = Math.max(9, Math.ceil(Math.max.apply(null, list.map(function (r) { return r.sleepMin / 60; }))));
+    var slotW = plotW / list.length, barW = Math.max(6, Math.min(26, slotW * 0.64));
+    var yOf = function (hrs) { return padT + plotH - (Math.min(maxH, hrs) / maxH) * plotH; };
+    var targetY = yOf(7.5).toFixed(1);
+    var bars = list.map(function (r, i) {
+      var x = padL + i * slotW + (slotW - barW) / 2;
+      var dH = (r.deepMin || 0) / 60, rH = (r.remMin || 0) / 60, lH = (r.lightMin || 0) / 60;
+      var segs = '';
+      if (dH + rH + lH > 0) {
+        var cur = 0;
+        [[dH, '#5c6a94', '1'], [rH, '#7c5894', '1'], [lH, '#b45372', '0.55']].forEach(function (t) {
+          if (t[0] <= 0) return;
+          var y1 = yOf(cur + t[0]), y0 = yOf(cur);
+          segs += '<rect x="' + x.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(1, y0 - y1).toFixed(1) + '" fill="' + t[1] + '" fill-opacity="' + t[2] + '"/>';
+          cur += t[0];
+        });
+      } else {
+        var yT = yOf(r.sleepMin / 60);
+        segs = '<rect x="' + x.toFixed(1) + '" y="' + yT.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(1, padT + plotH - yT).toFixed(1) + '" fill="#7c5894" fill-opacity="0.65"/>';
+      }
+      var step = list.length <= 7 ? 1 : (list.length <= 14 ? 2 : 5);
+      var p = r.date.split('-');
+      var lbl = (i % step === 0 || i === list.length - 1)
+        ? '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + p[2] + '-' + p[1] + '</text>' : '';
+      return '<g><title>' + r.date + ' · ' + fmtSleepHM(r.sleepMin) + '</title>' + segs + lbl + '</g>';
+    }).join('');
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;">' +
+      '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
+      '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + targetY + '" y2="' + targetY + '" stroke="#b45372" stroke-opacity="0.55" stroke-dasharray="3 3"/>' +
+      '<text x="2" y="' + (Number(targetY) + 3) + '" fill="#b45372" font-family="Geist Mono, monospace" font-size="8.5">7.5h</text>' +
+      bars + '</svg>';
+  }
+
+  function buildPubHrvRhrSvg(rows) {
+    var list = (rows || []).filter(function (d) { return d.hrv != null || d.rhr != null; });
+    if (list.length < 2) return '';
+    var W = 620, H = 128, padL = 34, padR = 34, padT = 14, padB = 22;
+    var plotW = W - padL - padR, plotH = H - padT - padB;
+    var xOf = function (i) { return padL + (i / (list.length - 1)) * plotW; };
+    var hv = list.map(function (r) { return r.hrv; }).filter(function (v) { return v != null; });
+    var rv = list.map(function (r) { return r.rhr; }).filter(function (v) { return v != null; });
+    var hMin = hv.length ? Math.max(0, Math.min.apply(null, hv) - 8) : 0, hMax = hv.length ? Math.max.apply(null, hv) + 8 : 100;
+    var rMin = rv.length ? Math.max(30, Math.min.apply(null, rv) - 4) : 40, rMax = rv.length ? Math.max.apply(null, rv) + 4 : 90;
+    var yH = function (v) { return padT + plotH - ((v - hMin) / Math.max(1, hMax - hMin)) * plotH; };
+    var yR = function (v) { return padT + plotH - ((v - rMin) / Math.max(1, rMax - rMin)) * plotH; };
+    var hPts = [], rPts = [], dots = '';
+    list.forEach(function (r, i) {
+      var x = xOf(i).toFixed(1);
+      if (r.hrv != null) { hPts.push(x + ',' + yH(r.hrv).toFixed(1)); dots += '<circle cx="' + x + '" cy="' + yH(r.hrv).toFixed(1) + '" r="2.5" fill="#7c5894"><title>' + r.date + ' · HRV ' + Math.round(r.hrv) + ' ms</title></circle>'; }
+      if (r.rhr != null) { rPts.push(x + ',' + yR(r.rhr).toFixed(1)); dots += '<circle cx="' + x + '" cy="' + yR(r.rhr).toFixed(1) + '" r="2.5" fill="#b45372"><title>' + r.date + ' · RHR ' + Math.round(r.rhr) + ' bpm</title></circle>'; }
+    });
+    var lbls = list.map(function (r, i) {
+      var step = list.length <= 7 ? 1 : (list.length <= 14 ? 2 : 5);
+      if (i % step !== 0 && i !== list.length - 1) return '';
+      var p = r.date.split('-');
+      return '<text x="' + xOf(i).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + p[2] + '-' + p[1] + '</text>';
+    }).join('');
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;">' +
+      '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
+      (hv.length ? '<text x="2" y="' + (padT + 4) + '" fill="#7c5894" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(hMax) + '</text><text x="2" y="' + (padT + plotH) + '" fill="#7c5894" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(hMin) + '</text>' : '') +
+      (rv.length ? '<text x="' + (W - 2) + '" y="' + (padT + 4) + '" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(rMax) + '</text><text x="' + (W - 2) + '" y="' + (padT + plotH) + '" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(rMin) + '</text>' : '') +
+      (hPts.length >= 2 ? '<path d="M ' + hPts.join(' L ') + '" fill="none" stroke="#7c5894" stroke-width="1.8" stroke-linejoin="round"/>' : '') +
+      (rPts.length >= 2 ? '<path d="M ' + rPts.join(' L ') + '" fill="none" stroke="#b45372" stroke-width="1.6" stroke-dasharray="4 2" stroke-linejoin="round"/>' : '') +
+      dots + lbls + '</svg>';
+  }
+
+  function buildPubBarSvg(items, valFn, labelFn, color, floorMax) {
+    if (!items.length) return '';
+    var W = 620, H = 124, padL = 38, padR = 12, padT = 12, padB = 22;
+    var plotW = W - padL - padR, plotH = H - padT - padB;
+    var maxV = Math.max(floorMax, Math.max.apply(null, items.map(valFn)));
+    var slotW = plotW / items.length, barW = Math.max(6, Math.min(24, slotW * 0.6));
+    var bars = items.map(function (it, i) {
+      var v = valFn(it);
+      var x = padL + i * slotW + (slotW - barW) / 2;
+      var y = padT + plotH - (v / maxV) * plotH;
+      var step = items.length <= 7 ? 1 : (items.length <= 14 ? 2 : 5);
+      var p = it.date.split('-');
+      var lbl = (i % step === 0 || i === items.length - 1)
+        ? '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + p[2] + '-' + p[1] + '</text>' : '';
+      return '<g><title>' + escHtml(labelFn(it)) + '</title><rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(1, padT + plotH - y).toFixed(1) + '" fill="' + color + '" fill-opacity="0.45" stroke="' + color + '" stroke-width="0.8"/>' + lbl + '</g>';
+    }).join('');
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;">' +
+      '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
+      '<text x="2" y="' + (padT + 5) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(maxV) + '</text>' +
+      bars + '</svg>';
+  }
+
   function initHealthPage() {
     var mountEl = document.getElementById('public-health-body');
     var rangeEl = document.getElementById('archive-meds-range');
@@ -502,7 +672,7 @@
         .then(function (data) {
           var latest = data && data.latest;
           var list = (data && data.days) ? data.days : [];
-          var nut = (data && data.nutrition) ? data.nutrition.slice().reverse().slice(0, 7) : [];
+          var nut = (data && data.nutrition) ? data.nutrition : [];
 
           var bodyHtml = '';
           if (!latest) {
@@ -523,31 +693,38 @@
                   '</div>' +
                 '</div>'
               : '';
+            var extraStats =
+              (latest.steps != null ? '<div class="insights-stat"><div class="insights-stat-label">steps</div><div class="insights-stat-val">' + Math.round(latest.steps).toLocaleString() + '</div></div>' : '') +
+              (latest.workoutMin != null ? '<div class="insights-stat"><div class="insights-stat-label">workout</div><div class="insights-stat-val">' + Math.round(latest.workoutMin) + 'm</div></div>' : '') +
+              (latest.activeKcal != null ? '<div class="insights-stat"><div class="insights-stat-label">active kcal</div><div class="insights-stat-val">' + Math.round(latest.activeKcal) + '</div></div>' : '') +
+              (latest.rr != null ? '<div class="insights-stat"><div class="insights-stat-label">resp rate</div><div class="insights-stat-val">' + latest.rr.toFixed(1) + '</div></div>' : '') +
+              (latest.weightKg != null ? '<div class="insights-stat"><div class="insights-stat-label">weight</div><div class="insights-stat-val">' + latest.weightKg.toFixed(1) + ' kg</div></div>' : '');
+
             bodyHtml =
               '<div class="insights-stat-strip" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin-bottom:0;">' +
                 '<div class="insights-stat"><div class="insights-stat-label">recovery</div><div class="insights-stat-val">' + (latest.recovery != null ? (latest.recovery + '%') : '-') + '</div></div>' +
                 '<div class="insights-stat"><div class="insights-stat-label">sleep</div><div class="insights-stat-val">' + escHtml(fmtSleepHM(latest.sleepMin)) + '</div></div>' +
                 '<div class="insights-stat"><div class="insights-stat-label">hrv</div><div class="insights-stat-val">' + (latest.hrv != null ? (Math.round(latest.hrv) + ' ms') : '-') + '</div></div>' +
                 '<div class="insights-stat"><div class="insights-stat-label">rhr</div><div class="insights-stat-val">' + (latest.rhr != null ? (Math.round(latest.rhr) + ' bpm') : '-') + '</div></div>' +
+                extraStats +
               '</div>' + stageHtml;
           }
 
-          var nutHtml = nut.length
-            ? nut.map(function (n) {
-                var p = n.date.split('-');
-                return '<div class="coactive-row"><span>' + p[2] + '-' + p[1] + '-' + p[0] + '</span><span class="coactive-dur">' + n.kcal + ' kcal · ' + n.proteinG + 'g protein</span></div>';
-              }).join('')
-            : '<div class="log-empty">no nutrition logs in this window.</div>';
+          var sleepSvg = buildPubSleepSvg(list);
+          var hrvSvg = buildPubHrvRhrSvg(list);
+          var moveRows = list.filter(function (d) { return d.steps != null && d.steps > 0; });
+          var moveSvg = buildPubBarSvg(moveRows, function (d) { return d.steps; }, function (d) { return d.date + ' · ' + Math.round(d.steps) + ' steps'; }, '#5c6a94', 8000);
+          var nutSvg = buildPubBarSvg(nut, function (d) { return d.kcal; }, function (d) { return d.date + ' · ' + d.kcal + ' kcal · ' + d.proteinG + 'g P'; }, '#b45372', 2000);
 
           mountEl.innerHTML =
             '<div class="pbox pbox--window" style="margin-bottom:14px;">' +
-              '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>sleep &amp; recovery</span></span><span class="pbox-actions"><span class="pbox-meta">' + (latest ? latest.date.split('-').reverse().join('-') : ('last ' + days + 'd')) + '</span></span></div>' +
+              '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>biometrics</span></span><span class="pbox-actions"><span class="pbox-meta">' + (latest ? latest.date.split('-').reverse().join('-') : ('last ' + days + 'd')) + '</span></span></div>' +
               '<div class="meds-chart-body">' + bodyHtml + '</div>' +
             '</div>' +
-            '<div class="pbox pbox--telemetry" style="margin-bottom:14px;">' +
-              '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>nutrition</span></span><span class="pbox-actions"><span class="pbox-meta">recent days</span></span></div>' +
-              '<div class="meds-chart-body">' + nutHtml + '</div>' +
-            '</div>';
+            (sleepSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>sleep stages</span></span><span class="pbox-actions"><span class="pbox-meta">last ' + days + 'd</span></span></div><div class="meds-chart-body">' + sleepSvg + '</div></div>' : '') +
+            (hrvSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>hrv &amp; rhr</span></span><span class="pbox-actions"><span class="pbox-meta">hrv ms · rhr bpm</span></span></div><div class="meds-chart-body">' + hrvSvg + '</div></div>' : '') +
+            (moveSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>movement</span></span><span class="pbox-actions"><span class="pbox-meta">daily steps</span></span></div><div class="meds-chart-body">' + moveSvg + '</div></div>' : '') +
+            (nutSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>nutrition</span></span><span class="pbox-actions"><span class="pbox-meta">daily kcal</span></span></div><div class="meds-chart-body">' + nutSvg + '</div></div>' : '');
         })
         .catch(function () { mountEl.innerHTML = '<div class="log-empty">unable to load health metrics.</div>'; });
     }

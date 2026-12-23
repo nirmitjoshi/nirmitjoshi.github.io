@@ -42,6 +42,7 @@
                         <a href="/" {% if page.permalink == "/" or page.permalink == "" or page.permalink == "index.html" or page.permalink == "/index.html" %}class="active"{% endif %}>home</a>
                         <a href="/posts.html" {% if page.permalink contains "posts.html" or page.collection == "posts" %}class="active"{% endif %}>posts</a>
                         <a href="/library.html" {% if page.permalink contains "library.html" %}class="active"{% endif %}>library</a>
+                        <a href="/health.html" {% if page.permalink contains "health.html" or page.permalink contains "meds.html" %}class="active"{% endif %}>health</a>
                         <a href="/about.html" {% if page.permalink contains "about.html" %}class="active"{% endif %}>about</a>
                     </nav>
                 </div>
@@ -92,7 +93,7 @@
         <script defer src="/js/home-widgets.js?v=6"></script>
         {% endif %}
         {% if page.permalink contains "logs.html" or page.permalink contains "meds.html" or page.permalink contains "health.html" %}
-        <script defer src="/js/archive-pages.js?v=5"></script>
+        <script defer src="/js/archive-pages.js?v=6"></script>
         {% endif %}
         {% if page.permalink contains "library.html" %}
         <script defer src="/js/resources-page.js?v=17"></script>
