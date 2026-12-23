@@ -663,12 +663,13 @@
           var sleepSvg = buildPubSleepSvg(list);
           var hrvSvg = buildPubHrvRhrSvg(list);
 
-          var infoIcon = '<span class="pip-hit" data-target="pub-sync-ro" data-readout="tracked with whoop 4.0" title="Tracked with WHOOP 4.0" style="display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border:1px solid #dcc7da;font-family:Geist Mono,monospace;font-size:0.62rem;color:#756180;cursor:help;margin-left:5px;">i</span>';
+          var infoIcon = '<span class="pip-hit" data-target="pub-info-ro" data-readout="tracked with whoop 4.0" title="Tracked with WHOOP 4.0" style="display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border:1px solid #dcc7da;font-family:Geist Mono,monospace;font-size:0.56rem;line-height:1;color:#9a86a2;cursor:help;">i</span>';
 
           mountEl.innerHTML =
             '<div class="pbox pbox--window" style="margin-bottom:14px;">' +
-              '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>body &amp; sleep</span>' + infoIcon + '</span><span class="pbox-actions"><span class="pbox-meta" id="pub-sync-ro" data-default="' + escHtml(syncLabel) + '">' + escHtml(syncLabel) + '</span></span></div>' +
+              '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>body &amp; sleep</span></span><span class="pbox-actions"><span class="pbox-meta">' + escHtml(syncLabel) + '</span></span></div>' +
               '<div class="meds-chart-body">' + bodyHtml + '</div>' +
+              '<div class="pbox-footer"><span class="pbox-footer-left"><span class="status-square" aria-hidden="true"></span><span>' + (latest ? latest.date.split('-').reverse().join('-') : ('last ' + days + 'd')) + '</span></span><span style="display:inline-flex;align-items:center;gap:6px;"><span id="pub-info-ro" data-default=""></span>' + infoIcon + '</span></div>' +
             '</div>' +
             (sleepSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>sleep stages</span></span><span class="pbox-actions"><span class="pbox-meta" id="pub-sleep-ro" data-default="last ' + days + 'd · hover/tap">last ' + days + 'd · hover/tap</span></span></div><div class="meds-chart-body">' + sleepSvg + '</div></div>' : '') +
             (hrvSvg ? '<div class="pbox pbox--telemetry" style="margin-bottom:14px;"><div class="pbox-header"><span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>hrv &amp; rhr</span></span><span class="pbox-actions"><span class="pbox-meta" id="pub-hrv-ro" data-default="hrv ms · rhr bpm">hrv ms · rhr bpm</span></span></div><div class="meds-chart-body">' + hrvSvg + '</div></div>' : '');

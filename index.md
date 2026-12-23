@@ -60,15 +60,14 @@ permalink: /
 </div>
 
 <section class="bento-grid" aria-label="Live overview">
-  <!-- Left: Body & Sleep Overview -->
   <div class="pbox pbox--window" style="display:flex;flex-direction:column;">
     <div class="pbox-header">
       <span class="pbox-title">
         <span class="pbox-pip" aria-hidden="true"></span>
         <span>body &amp; sleep</span>
-        <span id="home-health-info" title="Tracked with WHOOP 4.0" style="display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border:1px solid var(--border-soft);font-family:var(--font-mono);font-size:0.62rem;color:var(--rp-subtle);cursor:help;margin-left:4px;">i</span>
       </span>
-      <span class="pbox-actions">
+      <span class="pbox-actions" style="display:inline-flex;align-items:center;gap:10px;">
+        <span class="pbox-meta" id="home-health-sync">awaiting sync</span>
         <a class="music-ext-link" href="/health.html">
           <span>graphs</span>
           <svg class="arrow-icon arrow-icon--sm" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
@@ -83,11 +82,12 @@ permalink: /
         <span class="status-square" aria-hidden="true"></span>
         <span id="home-health-date">latest</span>
       </span>
-      <span id="home-health-sync">awaiting sync</span>
+      <span style="display:inline-flex;align-items:center;gap:6px;">
+        <span id="home-health-note"></span>
+        <span id="home-health-info" title="Tracked with WHOOP 4.0" style="display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border:1px solid var(--border-soft);font-family:var(--font-mono);font-size:0.56rem;line-height:1;color:var(--rp-muted);cursor:help;">i</span>
+      </span>
     </div>
   </div>
-
-  <!-- Right: Spotify Player + Daily Intake Graph -->
   <div class="bento-side">
     <div class="pbox pbox--blush music-box">
       <div class="pbox-header">
@@ -124,7 +124,6 @@ permalink: /
         </div>
       </div>
     </div>
-
     <div class="pbox pbox--telemetry intake-box">
       <div class="pbox-header">
         <span class="pbox-title">

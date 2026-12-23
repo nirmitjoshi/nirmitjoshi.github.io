@@ -119,6 +119,7 @@
     if (!body) return;
 
     var latest = data && data.latest;
+    var noteEl = document.getElementById('home-health-note');
     var syncText = (data && data.lastSyncedAt)
       ? ('synced ' + formatDateDMY(data.lastSyncedAt).replace(/^(\d{2}-\d{2})-\d{4}\s+/, '$1 '))
       : 'awaiting sync';
@@ -126,9 +127,9 @@
     if (syncEl) syncEl.textContent = syncText;
     if (infoEl) {
       infoEl.title = 'Tracked with WHOOP 4.0 · ' + syncText;
-      infoEl.onmouseenter = function () { if (syncEl) syncEl.textContent = 'tracked with whoop 4.0'; };
-      infoEl.onmouseleave = function () { if (syncEl) syncEl.textContent = syncText; };
-      infoEl.onclick = function () { if (syncEl) syncEl.textContent = syncEl.textContent === 'tracked with whoop 4.0' ? syncText : 'tracked with whoop 4.0'; };
+      infoEl.onmouseenter = function () { if (noteEl) noteEl.textContent = 'whoop 4.0'; };
+      infoEl.onmouseleave = function () { if (noteEl) noteEl.textContent = ''; };
+      infoEl.onclick = function () { if (noteEl) noteEl.textContent = noteEl.textContent ? '' : 'whoop 4.0'; };
     }
 
     if (!latest) {
