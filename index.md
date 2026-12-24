@@ -128,7 +128,7 @@ permalink: /
       <div class="pbox-header">
         <span class="pbox-title">
           <span class="pbox-pip pbox-pip--square" aria-hidden="true"></span>
-          <span id="intake-heading">active now</span>
+          <span id="intake-heading">intake · today</span>
         </span>
         <span class="pbox-actions">
           <a class="music-ext-link" href="/health.html">
@@ -137,15 +137,20 @@ permalink: /
           </a>
         </span>
       </div>
-      <div class="intake-body" id="home-active-body">
-        <div class="log-loading">loading active compounds...</div>
+      <div class="intake-body">
+        <div class="intake-chart-wrap" id="intake-chart"></div>
+        <div class="intake-legend" id="intake-legend"></div>
+        <div class="intake-readout" id="intake-readout">
+          <span>inspect timeline</span>
+          <span>-</span>
+        </div>
       </div>
       <div class="pbox-footer">
         <span class="pbox-footer-left">
           <span class="status-square status-square--iris" aria-hidden="true"></span>
           <span id="intake-stat-left">-</span>
         </span>
-        <span id="intake-stat-right">pk model</span>
+        <span id="intake-stat-right">-</span>
       </div>
     </div>
   </div>

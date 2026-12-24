@@ -361,78 +361,186 @@
     return chartCard('activity', days + 'd', list.length > 1 ? 'daily average' : 'latest', Math.round(avg) + (useKcal ? ' kcal' : ' min'), '', svg, 'pub-act-ro', 'hover or tap a day to inspect activity');
   }
 
+  function buildHypnogramCard(latest) {
+    if (!latest || !Array.isArray(latest.sleepSegments) || !latest.sleepSegments.length) return '';
+    var segs = latest.sleepSegments;
+    var minT = latest.bedtimeMs || segs[0].t;
+    var maxT = latest.wakeMs || Math.max.apply(null, segs.map(function (s) { return s.t + s.d * 1000; }));
+    var span = Math.max(60000, maxT - minT);
+
+    var W = 620, H = 152, padL = 78, padR = 14, padT = 14, padB = 24;
+    var plotW = W - padL - padR, plotH = H - padT - padB;
+    var rowMeta = [
+      { key: 'awake', label: 'awake', mins: latest.awakeMin || 0, color: '#c46b78' },
+      { key: 'rem', label: 'rem', mins: latest.remMin || 0, color: '#7c5894' },
+      { key: 'core', label: 'core', mins: latest.lightMin || 0, color: '#5c6a94' },
+      { key: 'deep', label: 'deep', mins: latest.deepMin || 0, color: '#32223c' }
+    ];
+    var rowH = plotH / 4;
+    var yOfKey = {};
+    var colOfKey = {};
+    rowMeta.forEach(function (rm, idx) {
+      yOfKey[rm.key] = padT + idx * rowH + rowH * 0.2;
+      colOfKey[rm.key] = rm.color;
+    });
+    var barH = Math.max(10, rowH * 0.6);
+    var xOf = function (t) { return padL + ((t - minT) / span) * plotW; };
+
+    var grid = rowMeta.map(function (rm, idx) {
+      var cy = padT + idx * rowH + rowH / 2;
+      return '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + cy.toFixed(1) + '" y2="' + cy.toFixed(1) + '" stroke="#ece0eb" stroke-width="1" stroke-dasharray="2 3"/>' +
+        '<text x="2" y="' + (cy - 1).toFixed(1) + '" fill="' + rm.color + '" font-family="Geist Mono, monospace" font-size="8.5" font-weight="500">' + rm.label + '</text>' +
+        '<text x="2" y="' + (cy + 9).toFixed(1) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8">' + escHtml(fmtSleepHM(rm.mins)) + '</text>';
+    }).join('');
+
+    var connectors = '';
+    var blocks = segs.map(function (s, idx) {
+      var x1 = xOf(s.t);
+      var x2 = xOf(s.t + s.d * 1000);
+      var y = yOfKey[s.s];
+      var col = colOfKey[s.s] || '#7c5894';
+      if (y === undefined) return '';
+      if (idx > 0) {
+        var prev = segs[idx - 1];
+        var py = yOfKey[prev.s];
+        if (py !== undefined && py !== y) {
+          var cx = x1.toFixed(1);
+          connectors += '<line x1="' + cx + '" x2="' + cx + '" y1="' + (Math.min(py, y) + barH / 2).toFixed(1) + '" y2="' + (Math.max(py, y) + barH / 2).toFixed(1) + '" stroke="#cbb5cb" stroke-width="1" opacity="0.75"/>';
+        }
+      }
+      var dStart = new Date(s.t);
+      var dEnd = new Date(s.t + s.d * 1000);
+      var ro = s.s + ' · ' + formatTime12(dStart.getHours(), dStart.getMinutes()) + ' – ' + formatTime12(dEnd.getHours(), dEnd.getMinutes()) + ' (' + Math.max(1, Math.round(s.d / 60)) + 'm)';
+      return '<g class="chart-hit" data-readout="' + escHtml(ro) + '" style="cursor:pointer;">' +
+        '<rect x="' + x1.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(2, x2 - x1).toFixed(1) + '" height="' + barH.toFixed(1) + '" fill="' + col + '" fill-opacity="0.88"/>' +
+      '</g>';
+    }).join('');
+
+    var bd = new Date(minT), wd = new Date(maxT);
+    var bedStr = formatTime12(bd.getHours(), bd.getMinutes());
+    var wakeStr = formatTime12(wd.getHours(), wd.getMinutes());
+    var axis =
+      '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
+      '<text x="' + padL + '" y="' + (H - 5) + '" text-anchor="start" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + escHtml(bedStr) + '</text>' +
+      '<text x="' + (W - padR) + '" y="' + (H - 5) + '" text-anchor="end" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + escHtml(wakeStr) + '</text>';
+
+    var svg = '<svg class="scrub-svg" data-target="pub-hypno-ro" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
+      grid + connectors + blocks + axis + '</svg>';
+
+    return chartCard(
+      'last night · sleep stages',
+      latest.date.split('-').reverse().join('-'),
+      'time asleep',
+      fmtSleepHM(latest.sleepMin),
+      'bedtime ' + bedStr + ' · wake ' + wakeStr,
+      svg,
+      'pub-hypno-ro',
+      'hover or tap a stage block to inspect time window'
+    );
+  }
+
   function initHealthPage() {
     var mountEl = document.getElementById('public-health-body');
     var rangeEl = document.getElementById('archive-meds-range');
+    var tabsEl = document.getElementById('public-health-tabs');
     if (!mountEl) return;
 
     var days = 30;
+    var activeTab = 'all'; // 'all' | 'sleep' | 'heart' | 'intake'
+    var cachedData = null;
+
+    function renderView() {
+      var data = cachedData;
+      var medsWrap = document.getElementById('archive-meds-insights');
+      if (medsWrap) medsWrap.style.display = (activeTab === 'all' || activeTab === 'intake') ? '' : 'none';
+      if (activeTab === 'intake') {
+        mountEl.innerHTML = '';
+        return;
+      }
+      if (!data) return;
+
+      var latest = data && data.latest;
+      var list = (data && data.days) ? data.days : [];
+      var syncLabel = (data && data.lastSyncedAt)
+        ? ('synced ' + formatDateDMY12(data.lastSyncedAt).replace(/^(\d{2}-\d{2})-\d{4}\s+/, '$1 '))
+        : 'awaiting first sync';
+
+      var bodyHtml = '';
+      if (!latest) {
+        bodyHtml = '<div class="log-empty">sleep and recovery data will appear here once synced.</div>';
+      } else {
+        var deep = latest.deepMin || 0, rem = latest.remMin || 0, light = latest.lightMin || 0, awake = latest.awakeMin || 0;
+        var tot = deep + rem + light + awake;
+        var stageHtml = tot > 0
+          ? '<div style="margin-top:10px;">' +
+              '<div style="display:flex;height:9px;border:1px solid #dcc7da;overflow:hidden;">' +
+                '<div style="width:' + ((deep / tot) * 100).toFixed(1) + '%;background:#5c6a94;"></div>' +
+                '<div style="width:' + ((rem / tot) * 100).toFixed(1) + '%;background:#7c5894;"></div>' +
+                '<div style="width:' + ((light / tot) * 100).toFixed(1) + '%;background:#b45372;opacity:0.55;"></div>' +
+                '<div style="width:' + ((awake / tot) * 100).toFixed(1) + '%;background:#dcc7da;"></div>' +
+              '</div>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:6px;font-family:Geist Mono,monospace;font-size:0.75rem;color:#756180;">' +
+                '<span>deep ' + fmtSleepHM(deep) + '</span><span>rem ' + fmtSleepHM(rem) + '</span><span>light ' + fmtSleepHM(light) + '</span><span>awake ' + fmtSleepHM(awake) + '</span>' +
+              '</div>' +
+            '</div>'
+          : '';
+        var extraStats =
+          (latest.activeKcal != null ? '<div class="insights-stat"><div class="insights-stat-label">active</div><div class="insights-stat-val">' + Math.round(latest.activeKcal) + ' kcal</div></div>' : '') +
+          (latest.workoutMin != null ? '<div class="insights-stat"><div class="insights-stat-label">workout</div><div class="insights-stat-val">' + Math.round(latest.workoutMin) + 'm</div></div>' : '') +
+          (latest.steps != null ? '<div class="insights-stat"><div class="insights-stat-label">steps</div><div class="insights-stat-val">' + Math.round(latest.steps).toLocaleString() + '</div></div>' : '');
+
+        bodyHtml =
+          '<div class="insights-stat-strip" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin-bottom:0;">' +
+            '<div class="insights-stat"><div class="insights-stat-label">recovery</div><div class="insights-stat-val">' + (latest.recovery != null ? (latest.recovery + '%') : '-') + '</div></div>' +
+            '<div class="insights-stat"><div class="insights-stat-label">sleep</div><div class="insights-stat-val">' + escHtml(fmtSleepHM(latest.sleepMin)) + '</div></div>' +
+            '<div class="insights-stat"><div class="insights-stat-label">hrv</div><div class="insights-stat-val">' + (latest.hrv != null ? (Math.round(latest.hrv) + ' ms') : '-') + '</div></div>' +
+            '<div class="insights-stat"><div class="insights-stat-label">rhr</div><div class="insights-stat-val">' + (latest.rhr != null ? (Math.round(latest.rhr) + ' bpm') : '-') + '</div></div>' +
+            extraStats +
+          '</div>' + stageHtml;
+      }
+
+      var infoTipHtml =
+        '<span class="info-tip-wrap">' +
+          '<span>' + escHtml(syncLabel) + '</span>' +
+          '<button type="button" class="info-tip-btn" aria-label="Device info">i</button>' +
+          '<span class="info-tip-pop">tracked with whoop 4.0</span>' +
+        '</span>';
+
+      var summaryCard =
+        '<div class="pbox pbox--window" style="margin-bottom:14px;">' +
+          '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>body &amp; sleep</span></span><span class="pbox-actions"><span class="pbox-meta">' + (latest ? latest.date.split('-').reverse().join('-') : ('last ' + days + 'd')) + '</span></span></div>' +
+          '<div class="meds-chart-body">' + bodyHtml + '</div>' +
+          '<div class="pbox-footer"><span class="pbox-footer-left"><span class="status-square" aria-hidden="true"></span><span>' + (latest ? latest.date.split('-').reverse().join('-') : 'latest') + '</span></span>' + infoTipHtml + '</div>' +
+        '</div>';
+
+      var html = '';
+      if (activeTab === 'all') {
+        html = summaryCard + buildHypnogramCard(latest) + buildSleepCard(list, days) + buildRecoveryCard(list, days) + buildHrvRhrCard(list, days) + buildActivityCard(list, days);
+      } else if (activeTab === 'sleep') {
+        html = buildHypnogramCard(latest) + buildSleepCard(list, days);
+      } else if (activeTab === 'heart') {
+        html = buildRecoveryCard(list, days) + buildHrvRhrCard(list, days) + buildActivityCard(list, days);
+      }
+      mountEl.innerHTML = html || '<div class="log-empty">no metrics synced yet.</div>';
+      bindPubScrub(mountEl);
+    }
+
     function load() {
       var url = (apiBase ? apiBase + '/public/health' : '/api/public/health') + '?days=' + days;
       fetch(url, { headers: { Accept: 'application/json' } })
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (data) {
-          var latest = data && data.latest;
-          var list = (data && data.days) ? data.days : [];
-          var syncLabel = (data && data.lastSyncedAt)
-            ? ('synced ' + formatDateDMY12(data.lastSyncedAt).replace(/^(\d{2}-\d{2})-\d{4}\s+/, '$1 '))
-            : 'awaiting first sync';
-
-          var bodyHtml = '';
-          if (!latest) {
-            bodyHtml = '<div class="log-empty">sleep and recovery data will appear here once synced.</div>';
-          } else {
-            var deep = latest.deepMin || 0, rem = latest.remMin || 0, light = latest.lightMin || 0, awake = latest.awakeMin || 0;
-            var tot = deep + rem + light + awake;
-            var stageHtml = tot > 0
-              ? '<div style="margin-top:10px;">' +
-                  '<div style="display:flex;height:9px;border:1px solid #dcc7da;overflow:hidden;">' +
-                    '<div style="width:' + ((deep / tot) * 100).toFixed(1) + '%;background:#5c6a94;"></div>' +
-                    '<div style="width:' + ((rem / tot) * 100).toFixed(1) + '%;background:#7c5894;"></div>' +
-                    '<div style="width:' + ((light / tot) * 100).toFixed(1) + '%;background:#b45372;opacity:0.55;"></div>' +
-                    '<div style="width:' + ((awake / tot) * 100).toFixed(1) + '%;background:#dcc7da;"></div>' +
-                  '</div>' +
-                  '<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:6px;font-family:Geist Mono,monospace;font-size:0.75rem;color:#756180;">' +
-                    '<span>deep ' + fmtSleepHM(deep) + '</span><span>rem ' + fmtSleepHM(rem) + '</span><span>light ' + fmtSleepHM(light) + '</span><span>awake ' + fmtSleepHM(awake) + '</span>' +
-                  '</div>' +
-                '</div>'
-              : '';
-            var extraStats =
-              (latest.activeKcal != null ? '<div class="insights-stat"><div class="insights-stat-label">active</div><div class="insights-stat-val">' + Math.round(latest.activeKcal) + ' kcal</div></div>' : '') +
-              (latest.workoutMin != null ? '<div class="insights-stat"><div class="insights-stat-label">workout</div><div class="insights-stat-val">' + Math.round(latest.workoutMin) + 'm</div></div>' : '') +
-              (latest.steps != null ? '<div class="insights-stat"><div class="insights-stat-label">steps</div><div class="insights-stat-val">' + Math.round(latest.steps).toLocaleString() + '</div></div>' : '');
-
-            bodyHtml =
-              '<div class="insights-stat-strip" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin-bottom:0;">' +
-                '<div class="insights-stat"><div class="insights-stat-label">recovery</div><div class="insights-stat-val">' + (latest.recovery != null ? (latest.recovery + '%') : '-') + '</div></div>' +
-                '<div class="insights-stat"><div class="insights-stat-label">sleep</div><div class="insights-stat-val">' + escHtml(fmtSleepHM(latest.sleepMin)) + '</div></div>' +
-                '<div class="insights-stat"><div class="insights-stat-label">hrv</div><div class="insights-stat-val">' + (latest.hrv != null ? (Math.round(latest.hrv) + ' ms') : '-') + '</div></div>' +
-                '<div class="insights-stat"><div class="insights-stat-label">rhr</div><div class="insights-stat-val">' + (latest.rhr != null ? (Math.round(latest.rhr) + ' bpm') : '-') + '</div></div>' +
-                extraStats +
-              '</div>' + stageHtml;
-          }
-
-          var infoTipHtml =
-            '<span class="info-tip-wrap">' +
-              '<span>' + escHtml(syncLabel) + '</span>' +
-              '<button type="button" class="info-tip-btn" aria-label="Device info">i</button>' +
-              '<span class="info-tip-pop">tracked with whoop 4.0</span>' +
-            '</span>';
-
-          mountEl.innerHTML =
-            '<div class="pbox pbox--window" style="margin-bottom:14px;">' +
-              '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>body &amp; sleep</span></span><span class="pbox-actions"><span class="pbox-meta">' + (latest ? latest.date.split('-').reverse().join('-') : ('last ' + days + 'd')) + '</span></span></div>' +
-              '<div class="meds-chart-body">' + bodyHtml + '</div>' +
-              '<div class="pbox-footer"><span class="pbox-footer-left"><span class="status-square" aria-hidden="true"></span><span>' + (latest ? latest.date.split('-').reverse().join('-') : 'latest') + '</span></span>' + infoTipHtml + '</div>' +
-            '</div>' +
-            buildSleepCard(list, days) +
-            buildRecoveryCard(list, days) +
-            buildHrvRhrCard(list, days) +
-            buildActivityCard(list, days);
-
-          bindPubScrub(mountEl);
-        })
+        .then(function (data) { cachedData = data; renderView(); })
         .catch(function () { mountEl.innerHTML = '<div class="log-empty">unable to load health metrics.</div>'; });
+    }
+
+    if (tabsEl) {
+      tabsEl.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-htab]');
+        if (!btn) return;
+        activeTab = btn.dataset.htab;
+        tabsEl.querySelectorAll('.filter-pill').forEach(function (b) { b.classList.toggle('is-active', b === btn); });
+        renderView();
+      });
     }
 
     if (rangeEl) {
@@ -510,59 +618,6 @@
           }).join('')
         : '<div class="log-empty">nothing currently modeled as active.</div>';
 
-      // 2. Intake · This Week (7-day stacked compound bars — clean, never dense)
-      var weekYmds = [];
-      for (var i = 6; i >= 0; i--) weekYmds.push(toYMD(new Date(nowMs - i * 86400000)));
-      var weekCounts = weekYmds.map(function (y) {
-        var dayLogs = parsedLogs.filter(function (l) { return l.ymd === y; });
-        var bySub = {};
-        dayLogs.forEach(function (l) {
-          if (!bySub[l.subId]) bySub[l.subId] = { sub: subById[l.subId], total: 0, count: 0 };
-          bySub[l.subId].total += l.amount;
-          bySub[l.subId].count += 1;
-        });
-        return { ymd: y, items: Object.values(bySub).filter(function (x) { return x.sub; }), totalDoses: dayLogs.length };
-      });
-
-      var weekTotal = weekCounts.reduce(function (a, d) { return a + d.totalDoses; }, 0);
-      var weekBoxHtml = '';
-      if (weekTotal > 0) {
-        var W = 620, H = 128, padL = 28, padR = 12, padT = 12, padB = 22;
-        var plotW = W - padL - padR, plotH = H - padT - padB;
-        var maxStack = Math.max(4, Math.max.apply(null, weekCounts.map(function (d) { return d.totalDoses; })));
-        var slotW = plotW / 7, barW = Math.min(34, slotW * 0.48);
-        var usedSubs = {};
-        var bars = weekCounts.map(function (d, idx) {
-          var x = padL + idx * slotW + (slotW - barW) / 2;
-          var cur = 0, segs = '';
-          d.items.forEach(function (it) {
-            usedSubs[it.sub.id] = it.sub;
-            var hPx = (it.count / maxStack) * plotH;
-            var y = padT + plotH - ((cur + it.count) / maxStack) * plotH;
-            segs += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(2, hPx - 1).toFixed(1) + '" fill="' + safeColor(it.sub.color) + '" fill-opacity="0.82"/>';
-            cur += it.count;
-          });
-          var p = d.ymd.split('-');
-          var lbl = '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + p[2] + '-' + p[1] + '</text>';
-          var detail = d.items.length
-            ? d.items.map(function (it) { return it.sub.name + ' ' + fmtAmt(it.total) + it.sub.unit; }).join(' · ')
-            : 'no doses logged';
-          var ro = p[2] + '-' + p[1] + ' (' + d.totalDoses + ' doses) · ' + detail;
-          return '<g class="chart-hit" data-readout="' + escHtml(ro) + '" style="cursor:pointer;"><rect x="' + (padL + idx * slotW).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/>' + segs + lbl + '</g>';
-        }).join('');
-
-        var svg = '<svg class="scrub-svg" data-target="pub-week-ro" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
-          '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
-          '<text x="2" y="' + (padT + 5) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8.5">' + maxStack + '</text>' +
-          bars + '</svg>';
-
-        var leg = Object.values(usedSubs).map(function (s) {
-          return '<span style="display:inline-flex;align-items:center;gap:5px;font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;"><span class="tab-dot" style="background:' + safeColor(s.color) + '"></span>' + escHtml(s.name) + '</span>';
-        }).join('');
-
-        weekBoxHtml = chartCard('intake · this week', '7d', 'total logged', weekTotal + ' doses', Object.keys(usedSubs).length + ' compounds', svg, 'pub-week-ro', 'hover or tap a day to inspect doses', leg);
-      }
-
       mountEl.innerHTML =
         '<div class="pbox pbox--window" style="margin-bottom:14px;">' +
           '<div class="pbox-header">' +
@@ -570,8 +625,7 @@
             '<span class="pbox-actions"><span class="pbox-meta">pk model</span></span>' +
           '</div>' +
           '<div class="meds-chart-body">' + activeHtml + '</div>' +
-        '</div>' +
-        weekBoxHtml;
+        '</div>';
 
       bindPubScrub(mountEl);
     }

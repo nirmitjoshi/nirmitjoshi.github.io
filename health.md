@@ -6,7 +6,13 @@ permalink: /health.html
 
 # Health
 
-<div class="archive-toolbar">
+<div class="archive-toolbar" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+  <div class="filter-pills" id="public-health-tabs" style="margin:0;">
+    <button type="button" class="filter-pill is-active" data-htab="all">all</button>
+    <button type="button" class="filter-pill" data-htab="sleep">sleep</button>
+    <button type="button" class="filter-pill" data-htab="heart">heart</button>
+    <button type="button" class="filter-pill" data-htab="intake">intake</button>
+  </div>
   <div class="filter-pills" id="archive-meds-range" style="margin:0;">
     <button type="button" class="filter-pill" data-range="7">7d</button>
     <button type="button" class="filter-pill is-active" data-range="30">30d</button>
