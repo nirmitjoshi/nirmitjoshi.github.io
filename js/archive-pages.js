@@ -125,27 +125,70 @@
     root.querySelectorAll('.scrub-svg').forEach(function (svg) {
       var target = document.getElementById(svg.dataset.target);
       var cursor = svg.querySelector('.scrub-cursor');
-      var hits = svg.querySelectorAll('.chart-hit');
-      var activate = function (g) {
-        if (!g) return;
-        if (target) target.textContent = g.dataset.readout || target.dataset.default || '';
-        if (cursor && g.dataset.x) {
-          cursor.setAttribute('x1', g.dataset.x);
-          cursor.setAttribute('x2', g.dataset.x);
+      var hits = Array.prototype.slice.call(svg.querySelectorAll('.chart-hit'));
+      if (!hits.length) return;
+
+      // Precompute viewBox X centers for smooth finger/mouse scrubbing
+      var vb = (svg.getAttribute('viewBox') || '0 0 620 140').split(/\s+/).map(Number);
+      var vbW = vb[2] || 620;
+      var hitCenters = hits.map(function (g) {
+        if (g.dataset.x) return { g: g, x: Number(g.dataset.x) };
+        var r = g.querySelector('rect');
+        if (r) return { g: g, x: (Number(r.getAttribute('x')) || 0) + (Number(r.getAttribute('width')) || 0) / 2 };
+        return { g: g, x: 0 };
+      });
+
+      var activeEl = null;
+      var activate = function (entry) {
+        if (!entry || entry.g === activeEl) return;
+        activeEl = entry.g;
+        if (target) target.textContent = entry.g.dataset.readout || target.dataset.default || '';
+        if (cursor) {
+          cursor.setAttribute('x1', entry.x.toFixed(1));
+          cursor.setAttribute('x2', entry.x.toFixed(1));
           cursor.style.display = '';
         }
-        hits.forEach(function (h) { h.style.opacity = h === g ? '1' : '0.45'; });
+        hits.forEach(function (h) { h.style.opacity = h === entry.g ? '1' : '0.38'; });
       };
+
       var reset = function () {
+        activeEl = null;
         if (target && target.dataset.default) target.textContent = target.dataset.default;
         if (cursor) cursor.style.display = 'none';
         hits.forEach(function (h) { h.style.opacity = '1'; });
       };
-      hits.forEach(function (g) {
-        g.addEventListener('pointerenter', function () { activate(g); });
-        g.addEventListener('click', function () { activate(g); });
+
+      var scrubAtClientX = function (clientX) {
+        var rect = svg.getBoundingClientRect();
+        if (!rect.width) return;
+        var vx = ((clientX - rect.left) / rect.width) * vbW;
+        var best = hitCenters[0], bestDist = Infinity;
+        for (var i = 0; i < hitCenters.length; i++) {
+          var d = Math.abs(hitCenters[i].x - vx);
+          if (d < bestDist) { bestDist = d; best = hitCenters[i]; }
+        }
+        activate(best);
+      };
+
+      var isPointerDown = false;
+      svg.addEventListener('pointerdown', function (e) {
+        isPointerDown = true;
+        scrubAtClientX(e.clientX);
       });
-      svg.addEventListener('pointerleave', reset);
+      svg.addEventListener('pointermove', function (e) {
+        if (e.pointerType === 'mouse' || isPointerDown) {
+          scrubAtClientX(e.clientX);
+        }
+      });
+      svg.addEventListener('pointerup', function () { isPointerDown = false; });
+      svg.addEventListener('pointercancel', function () { isPointerDown = false; });
+      svg.addEventListener('mouseleave', function () { isPointerDown = false; reset(); });
+      svg.addEventListener('touchstart', function (e) {
+        if (e.touches && e.touches[0]) scrubAtClientX(e.touches[0].clientX);
+      }, { passive: true });
+      svg.addEventListener('touchmove', function (e) {
+        if (e.touches && e.touches[0]) scrubAtClientX(e.touches[0].clientX);
+      }, { passive: true });
     });
     root.querySelectorAll('.info-tip-btn').forEach(function (btn) {
       btn.onclick = function (e) {
