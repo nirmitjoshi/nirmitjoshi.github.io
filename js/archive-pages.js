@@ -465,63 +465,26 @@
         ? ('synced ' + formatDateDMY12(data.lastSyncedAt).replace(/^(\d{2}-\d{2})-\d{4}\s+/, '$1 '))
         : 'awaiting first sync';
 
-      var bodyHtml = '';
-      if (!latest) {
-        bodyHtml = '<div class="log-empty">sleep and recovery data will appear here once synced.</div>';
-      } else {
-        var deep = latest.deepMin || 0, rem = latest.remMin || 0, light = latest.lightMin || 0, awake = latest.awakeMin || 0;
-        var tot = deep + rem + light + awake;
-        var stageHtml = tot > 0
-          ? '<div style="margin-top:10px;">' +
-              '<div style="display:flex;height:9px;border:1px solid #dcc7da;overflow:hidden;">' +
-                '<div style="width:' + ((deep / tot) * 100).toFixed(1) + '%;background:#5c6a94;"></div>' +
-                '<div style="width:' + ((rem / tot) * 100).toFixed(1) + '%;background:#7c5894;"></div>' +
-                '<div style="width:' + ((light / tot) * 100).toFixed(1) + '%;background:#b45372;opacity:0.55;"></div>' +
-                '<div style="width:' + ((awake / tot) * 100).toFixed(1) + '%;background:#dcc7da;"></div>' +
-              '</div>' +
-              '<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:6px;font-family:Geist Mono,monospace;font-size:0.75rem;color:#756180;">' +
-                '<span>deep ' + fmtSleepHM(deep) + '</span><span>rem ' + fmtSleepHM(rem) + '</span><span>light ' + fmtSleepHM(light) + '</span><span>awake ' + fmtSleepHM(awake) + '</span>' +
-              '</div>' +
-            '</div>'
-          : '';
-        var extraStats =
-          (latest.activeKcal != null ? '<div class="insights-stat"><div class="insights-stat-label">active</div><div class="insights-stat-val">' + Math.round(latest.activeKcal) + ' kcal</div></div>' : '') +
-          (latest.workoutMin != null ? '<div class="insights-stat"><div class="insights-stat-label">workout</div><div class="insights-stat-val">' + Math.round(latest.workoutMin) + 'm</div></div>' : '') +
-          (latest.steps != null ? '<div class="insights-stat"><div class="insights-stat-label">steps</div><div class="insights-stat-val">' + Math.round(latest.steps).toLocaleString() + '</div></div>' : '');
-
-        bodyHtml =
-          '<div class="insights-stat-strip" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin-bottom:0;">' +
-            '<div class="insights-stat"><div class="insights-stat-label">recovery</div><div class="insights-stat-val">' + (latest.recovery != null ? (latest.recovery + '%') : '-') + '</div></div>' +
-            '<div class="insights-stat"><div class="insights-stat-label">sleep</div><div class="insights-stat-val">' + escHtml(fmtSleepHM(latest.sleepMin)) + '</div></div>' +
-            '<div class="insights-stat"><div class="insights-stat-label">hrv</div><div class="insights-stat-val">' + (latest.hrv != null ? (Math.round(latest.hrv) + ' ms') : '-') + '</div></div>' +
-            '<div class="insights-stat"><div class="insights-stat-label">rhr</div><div class="insights-stat-val">' + (latest.rhr != null ? (Math.round(latest.rhr) + ' bpm') : '-') + '</div></div>' +
-            extraStats +
-          '</div>' + stageHtml;
+      var metaEl = document.getElementById('public-health-meta');
+      if (metaEl) {
+        metaEl.innerHTML =
+          '<span class="info-tip-wrap">' +
+            '<span>' + escHtml(syncLabel) + '</span>' +
+            '<button type="button" class="info-tip-btn" aria-label="Device info">i</button>' +
+            '<span class="info-tip-pop">tracked with whoop 4.0</span>' +
+          '</span>';
+        bindPubScrub(metaEl);
       }
-
-      var infoTipHtml =
-        '<span class="info-tip-wrap">' +
-          '<span>' + escHtml(syncLabel) + '</span>' +
-          '<button type="button" class="info-tip-btn" aria-label="Device info">i</button>' +
-          '<span class="info-tip-pop">tracked with whoop 4.0</span>' +
-        '</span>';
-
-      var summaryCard =
-        '<div class="pbox pbox--window" style="margin-bottom:14px;">' +
-          '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>body &amp; sleep</span></span><span class="pbox-actions"><span class="pbox-meta">' + (latest ? latest.date.split('-').reverse().join('-') : ('last ' + days + 'd')) + '</span></span></div>' +
-          '<div class="meds-chart-body">' + bodyHtml + '</div>' +
-          '<div class="pbox-footer"><span class="pbox-footer-left"><span class="status-square" aria-hidden="true"></span><span>' + (latest ? latest.date.split('-').reverse().join('-') : 'latest') + '</span></span>' + infoTipHtml + '</div>' +
-        '</div>';
 
       var html = '';
       if (activeTab === 'all') {
-        html = summaryCard + buildHypnogramCard(latest) + buildSleepCard(list, days) + buildRecoveryCard(list, days) + buildHrvRhrCard(list, days) + buildActivityCard(list, days);
+        html = buildHypnogramCard(latest) + buildSleepCard(list, days) + buildRecoveryCard(list, days) + buildHrvRhrCard(list, days) + buildActivityCard(list, days);
       } else if (activeTab === 'sleep') {
         html = buildHypnogramCard(latest) + buildSleepCard(list, days);
       } else if (activeTab === 'heart') {
         html = buildRecoveryCard(list, days) + buildHrvRhrCard(list, days) + buildActivityCard(list, days);
       }
-      mountEl.innerHTML = html || '<div class="log-empty">no metrics synced yet.</div>';
+      mountEl.innerHTML = html || '<div class="log-empty">sleep and recovery data will appear here once synced.</div>';
       bindPubScrub(mountEl);
     }
 

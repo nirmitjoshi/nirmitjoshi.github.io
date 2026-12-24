@@ -68,7 +68,7 @@ permalink: /
       </span>
       <span class="pbox-actions">
         <a class="music-ext-link" href="/health.html">
-          <span>graphs</span>
+          <span>health</span>
           <svg class="arrow-icon arrow-icon--sm" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
         </a>
       </span>
@@ -81,11 +81,7 @@ permalink: /
         <span class="status-square" aria-hidden="true"></span>
         <span id="home-health-date">latest</span>
       </span>
-      <span class="info-tip-wrap" id="home-health-tip">
-        <span id="home-health-sync">awaiting sync</span>
-        <button type="button" class="info-tip-btn" id="home-health-info" aria-label="Device info">i</button>
-        <span class="info-tip-pop">tracked with whoop 4.0</span>
-      </span>
+      <span id="home-health-sub">sleep &amp; recovery</span>
     </div>
   </div>
   <div class="bento-side">

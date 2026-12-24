@@ -4,7 +4,10 @@ description: Sleep, recovery, nutrition, and active intake overview
 permalink: /health.html
 ---
 
-# Health
+<div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px;">
+  <h1 style="margin:0;">Health</h1>
+  <div id="public-health-meta" style="font-family:Geist Mono,monospace;font-size:0.72rem;color:#756180;"></div>
+</div>
 
 <div class="archive-toolbar" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
   <div class="filter-pills" id="public-health-tabs" style="margin:0;">

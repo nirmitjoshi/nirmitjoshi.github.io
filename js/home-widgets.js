@@ -114,24 +114,9 @@
   function renderHomeHealth(data) {
     var body = document.getElementById('home-health-body');
     var dateEl = document.getElementById('home-health-date');
-    var syncEl = document.getElementById('home-health-sync');
-    var infoEl = document.getElementById('home-health-info');
     if (!body) return;
 
     var latest = data && data.latest;
-    var tipWrap = document.getElementById('home-health-tip');
-    var syncText = (data && data.lastSyncedAt)
-      ? ('synced ' + formatDateDMY(data.lastSyncedAt).replace(/^(\d{2}-\d{2})-\d{4}\s+/, '$1 '))
-      : 'awaiting sync';
-
-    if (syncEl) syncEl.textContent = syncText;
-    if (infoEl && tipWrap) {
-      infoEl.onclick = function (e) {
-        e.stopPropagation();
-        tipWrap.classList.toggle('is-open');
-      };
-    }
-
     if (!latest) {
       body.innerHTML = '<div class="log-empty">sleep and recovery data will appear here once synced.</div>';
       if (dateEl) dateEl.textContent = 'latest';
@@ -170,7 +155,7 @@
         cell('hrv', latest.hrv != null ? (Math.round(latest.hrv) + ' ms') : '-', '#b45372') +
         cell('rhr', latest.rhr != null ? (Math.round(latest.rhr) + ' bpm') : '-', '#32223c') +
         (latest.steps != null ? cell('steps', Math.round(latest.steps).toLocaleString(), '#32223c') : '') +
-        (latest.workoutMin != null ? cell('workout', Math.round(latest.workoutMin) + ' min', '#32223c') : '') +
+        (latest.activeKcal != null ? cell('active', Math.round(latest.activeKcal) + ' kcal', '#b06722') : '') +
       '</div>' + stageHtml;
   }
 
