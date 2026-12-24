@@ -2529,3 +2529,103 @@ pre a {
 .info-tip-wrap.is-open .info-tip-pop {
   display: block;
 }
+
+/* Apple Health-style chart headline + wrapping scrub readout (prevents mobile overflow) */
+.chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+}
+
+.chart-head-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rp-muted);
+}
+
+.chart-head-val {
+  font-family: var(--font-mono);
+  font-size: 1.28rem;
+  font-weight: 500;
+  color: var(--rp-text);
+  line-height: 1.15;
+}
+
+.chart-head-sub {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--rp-subtle);
+  overflow-wrap: anywhere;
+}
+
+.chart-readout {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dotted var(--border-soft);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  line-height: 1.45;
+  color: var(--rp-subtle);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+}
+
+.home-active-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.home-active-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.home-active-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.88rem;
+}
+
+.home-active-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--rp-text);
+  min-width: 0;
+}
+
+.home-active-val {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.home-active-sub {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--rp-muted);
+}
+
+.home-active-bar {
+  height: 4px;
+  background: var(--surface-tint);
+  border: 1px solid var(--border-hairline);
+}
+
+.home-active-bar-fill {
+  height: 100%;
+}

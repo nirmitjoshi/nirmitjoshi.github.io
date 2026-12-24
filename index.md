@@ -11,7 +11,7 @@ permalink: /
 </div>
 
 <section class="home-intro">
-  <p>I am Nirmit. I use this website to put down my thoughts on math, programming, low-level systems, and other things that interest me. You can read more about me <a href="/about.html">here</a>, or look at my live sleep, recovery, and intake log <a href="/health.html">here</a>.</p>
+  <p>I am Nirmit. I use this website to put down my thoughts on math, programming, low-level systems, and other things that interest me. You can read more about me <a href="/about.html">here</a>, or check my <a href="/health.html">health page</a>.</p>
   <div class="home-links">
     <a class="chip-link" href="https://x.com/nirmitjoshi_" target="_blank" rel="noopener noreferrer">
       <span>X / Twitter</span>
@@ -128,29 +128,24 @@ permalink: /
       <div class="pbox-header">
         <span class="pbox-title">
           <span class="pbox-pip pbox-pip--square" aria-hidden="true"></span>
-          <span id="intake-heading">intake · today</span>
+          <span id="intake-heading">active now</span>
         </span>
         <span class="pbox-actions">
           <a class="music-ext-link" href="/health.html">
-            <span>history</span>
+            <span>health</span>
             <svg class="arrow-icon arrow-icon--sm" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
           </a>
         </span>
       </div>
-      <div class="intake-body">
-        <div class="intake-chart-wrap" id="intake-chart"></div>
-        <div class="intake-legend" id="intake-legend"></div>
-        <div class="intake-readout" id="intake-readout">
-          <span>inspect timeline</span>
-          <span>-</span>
-        </div>
+      <div class="intake-body" id="home-active-body">
+        <div class="log-loading">loading active compounds...</div>
       </div>
       <div class="pbox-footer">
         <span class="pbox-footer-left">
           <span class="status-square status-square--iris" aria-hidden="true"></span>
           <span id="intake-stat-left">-</span>
         </span>
-        <span id="intake-stat-right">-</span>
+        <span id="intake-stat-right">pk model</span>
       </div>
     </div>
   </div>
