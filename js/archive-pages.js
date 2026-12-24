@@ -132,10 +132,11 @@
       var vb = (svg.getAttribute('viewBox') || '0 0 620 140').split(/\s+/).map(Number);
       var vbW = vb[2] || 620;
       var hitCenters = hits.map(function (g) {
-        if (g.dataset.x) return { g: g, x: Number(g.dataset.x) };
         var r = g.querySelector('rect');
-        if (r) return { g: g, x: (Number(r.getAttribute('x')) || 0) + (Number(r.getAttribute('width')) || 0) / 2 };
-        return { g: g, x: 0 };
+        var rx = r ? (Number(r.getAttribute('x')) || 0) : 0;
+        var rw = r ? (Number(r.getAttribute('width')) || 0) : 0;
+        var cx = g.dataset.x ? Number(g.dataset.x) : (rx + rw / 2);
+        return { g: g, x: cx, x1: r ? rx : cx, x2: r ? (rx + rw) : cx };
       });
 
       var activeEl = null;
@@ -184,10 +185,17 @@
         var rect = svg.getBoundingClientRect();
         if (!rect.width) return;
         var vx = ((clientX - rect.left) / rect.width) * vbW;
-        var best = hitCenters[0], bestDist = Infinity;
-        for (var i = 0; i < hitCenters.length; i++) {
-          var d = Math.abs(hitCenters[i].x - vx);
-          if (d < bestDist) { bestDist = d; best = hitCenters[i]; }
+        // Prefer exact interval containment (crucial for wide vs narrow Hypnogram blocks)
+        var best = null;
+        for (var j = 0; j < hitCenters.length; j++) {
+          if (vx >= hitCenters[j].x1 && vx <= hitCenters[j].x2) { best = hitCenters[j]; break; }
+        }
+        if (!best) {
+          var bestDist = Infinity;
+          for (var i = 0; i < hitCenters.length; i++) {
+            var d = Math.abs(hitCenters[i].x - vx);
+            if (d < bestDist) { bestDist = d; best = hitCenters[i]; }
+          }
         }
         activate(best);
       };
@@ -265,7 +273,8 @@
     var yOf = function (hrs) { return padT + plotH - (Math.min(maxH, hrs) / maxH) * plotH; };
     var targetY = yOf(7.5).toFixed(1);
 
-    var grid = [0, 3, 6, maxH].map(function (h) {
+    var gridTicks = maxH > 9 ? [0, 3, 6, 9, maxH] : [0, 3, 6, 9];
+    var grid = gridTicks.map(function (h) {
       var y = yOf(h).toFixed(1);
       return '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y + '" y2="' + y + '" stroke="#ece0eb" stroke-width="1"/>' +
         (h > 0 ? '<text x="2" y="' + (Number(y) + 3) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8.5">' + h + 'h</text>' : '');
@@ -316,7 +325,7 @@
   function buildRecoveryCard(rows, days) {
     var list = (rows || []).filter(function (d) { return d.recovery != null; });
     if (!list.length) return '';
-    var W = 620, H = 128, padL = 34, padR = 12, padT = 12, padB = 22;
+    var W = 620, H = 128, padL = 38, padR = 12, padT = 12, padB = 22;
     var plotW = W - padL - padR, plotH = H - padT - padB;
     var slotW = plotW / list.length, barW = Math.max(6, Math.min(26, slotW * 0.56));
     var yOf = function (v) { return padT + plotH - (Math.min(100, Math.max(0, v)) / 100) * plotH; };
@@ -357,13 +366,16 @@
   function buildHrvRhrCard(rows, days) {
     var list = (rows || []).filter(function (d) { return d.hrv != null || d.rhr != null; });
     if (!list.length) return '';
-    var W = 620, H = 132, padL = 34, padR = 34, padT = 14, padB = 22;
+    var W = 620, H = 138, padL = 38, padR = 38, padT = 18, padB = 22;
     var plotW = W - padL - padR, plotH = H - padT - padB;
     var xOf = function (i) { return list.length === 1 ? (padL + plotW / 2) : (padL + (i / (list.length - 1)) * plotW); };
     var hv = list.map(function (r) { return r.hrv; }).filter(function (v) { return v != null; });
     var rv = list.map(function (r) { return r.rhr; }).filter(function (v) { return v != null; });
-    var hMin = hv.length ? Math.max(0, Math.min.apply(null, hv) - 10) : 0, hMax = hv.length ? Math.max.apply(null, hv) + 10 : 100;
-    var rMin = rv.length ? Math.max(30, Math.min.apply(null, rv) - 5) : 40, rMax = rv.length ? Math.max.apply(null, rv) + 5 : 90;
+    // Offset 1-day scales so HRV and RHR dots never stack on the exact same pixel
+    var hMin = hv.length ? Math.max(0, Math.min.apply(null, hv) - (hv.length === 1 ? 14 : 10)) : 0;
+    var hMax = hv.length ? Math.max.apply(null, hv) + (hv.length === 1 ? 6 : 10) : 100;
+    var rMin = rv.length ? Math.max(30, Math.min.apply(null, rv) - (rv.length === 1 ? 6 : 5)) : 40;
+    var rMax = rv.length ? Math.max.apply(null, rv) + (rv.length === 1 ? 14 : 5) : 90;
     var yH = function (v) { return padT + plotH - ((v - hMin) / Math.max(1, hMax - hMin)) * plotH; };
     var yR = function (v) { return padT + plotH - ((v - rMin) / Math.max(1, rMax - rMin)) * plotH; };
 
@@ -387,8 +399,8 @@
     var svg = '<svg class="scrub-svg" data-target="pub-hrv-ro" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH / 2).toFixed(1) + '" y2="' + (padT + plotH / 2).toFixed(1) + '" stroke="#ece0eb" stroke-width="1" stroke-dasharray="3 3"/>' +
-      (hv.length ? '<text x="2" y="' + (padT + 4) + '" fill="#7c5894" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(hMax) + '</text><text x="2" y="' + (padT + plotH) + '" fill="#7c5894" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(hMin) + '</text>' : '') +
-      (rv.length ? '<text x="' + (W - 2) + '" y="' + (padT + 4) + '" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(rMax) + '</text><text x="' + (W - 2) + '" y="' + (padT + plotH) + '" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(rMin) + '</text>' : '') +
+      (hv.length ? '<text x="2" y="9" fill="#7c5894" font-family="Geist Mono, monospace" font-size="8" font-weight="500">ms</text><text x="2" y="' + (padT + 4) + '" fill="#7c5894" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(hMax) + '</text><text x="2" y="' + (padT + plotH) + '" fill="#7c5894" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(hMin) + '</text>' : '') +
+      (rv.length ? '<text x="' + (W - 2) + '" y="9" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="8" font-weight="500">bpm</text><text x="' + (W - 2) + '" y="' + (padT + 4) + '" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(rMax) + '</text><text x="' + (W - 2) + '" y="' + (padT + plotH) + '" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(rMin) + '</text>' : '') +
       '<line class="scrub-cursor" x1="0" x2="0" y1="' + padT + '" y2="' + (padT + plotH) + '" stroke="#9c7598" stroke-width="1" stroke-dasharray="2 2" style="display:none;"/>' +
       (hPts.length >= 2 ? '<path d="M ' + hPts.join(' L ') + '" fill="none" stroke="#7c5894" stroke-width="1.8" stroke-linejoin="round"/>' : '') +
       (rPts.length >= 2 ? '<path d="M ' + rPts.join(' L ') + '" fill="none" stroke="#b45372" stroke-width="1.6" stroke-dasharray="4 2" stroke-linejoin="round"/>' : '') +
@@ -406,7 +418,7 @@
     if (!list.length) return '';
     var useKcal = list.some(function (d) { return d.activeKcal != null && d.activeKcal > 0; });
     var valFn = function (d) { return useKcal ? (d.activeKcal || 0) : (d.workoutMin || 0); };
-    var W = 620, H = 124, padL = 38, padR = 12, padT = 12, padB = 22;
+    var W = 620, H = 130, padL = 42, padR = 12, padT = 18, padB = 22;
     var plotW = W - padL - padR, plotH = H - padT - padB;
     var maxV = Math.max(useKcal ? 500 : 45, Math.max.apply(null, list.map(valFn)));
     var slotW = plotW / list.length, barW = Math.max(6, Math.min(26, slotW * 0.56));
@@ -426,7 +438,10 @@
     }).join('');
     var svg = '<svg class="scrub-svg" data-target="pub-act-ro" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
-      '<text x="2" y="' + (padT + 5) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(maxV) + '</text>' +
+      '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH / 2).toFixed(1) + '" y2="' + (padT + plotH / 2).toFixed(1) + '" stroke="#ece0eb" stroke-width="1" stroke-dasharray="3 3"/>' +
+      '<text x="2" y="9" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8">' + (useKcal ? 'kcal' : 'min') + '</text>' +
+      '<text x="2" y="' + (padT + 4) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(maxV) + '</text>' +
+      '<text x="2" y="' + (padT + plotH / 2 + 3).toFixed(1) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(maxV / 2) + '</text>' +
       bars + '</svg>';
     var avg = avgNum(list.map(valFn));
     var avgSteps = avgNum(list.map(function (r) { return r.steps; }));
@@ -574,7 +589,7 @@
         var btn = e.target.closest('[data-htab]');
         if (!btn) return;
         activeTab = btn.dataset.htab;
-        tabsEl.querySelectorAll('.filter-pill').forEach(function (b) { b.classList.toggle('is-active', b === btn); });
+        tabsEl.querySelectorAll('[data-htab]').forEach(function (b) { b.classList.toggle('is-active', b === btn); });
         renderView();
       });
     }

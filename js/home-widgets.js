@@ -127,8 +127,59 @@
 
     var deep = latest.deepMin || 0, rem = latest.remMin || 0, light = latest.lightMin || 0, awake = latest.awakeMin || 0;
     var tot = deep + rem + light + awake;
-    var stageHtml = tot > 0
-      ? '<div style="margin-top:12px;">' +
+    var stageHtml = '';
+    if (Array.isArray(latest.sleepSegments) && latest.sleepSegments.length) {
+      var segs = latest.sleepSegments;
+      var minT = latest.bedtimeMs || segs[0].t;
+      var maxT = latest.wakeMs || Math.max.apply(null, segs.map(function (s) { return s.t + s.d * 1000; }));
+      var span = Math.max(60000, maxT - minT);
+      var W = 320, H = 114, padL = 44, padR = 6, padT = 8, padB = 18;
+      var plotW = W - padL - padR, plotH = H - padT - padB;
+      var rowMeta = [
+        { key: 'awake', label: 'awake', color: '#c46b78' },
+        { key: 'rem', label: 'rem', color: '#7c5894' },
+        { key: 'core', label: 'core', color: '#5c6a94' },
+        { key: 'deep', label: 'deep', color: '#32223c' }
+      ];
+      var rowH = plotH / 4, yOfKey = {}, colOfKey = {};
+      rowMeta.forEach(function (rm, idx) { yOfKey[rm.key] = padT + idx * rowH + rowH * 0.22; colOfKey[rm.key] = rm.color; });
+      var barH = Math.max(7, rowH * 0.56);
+      var xOf = function (t) { return padL + ((t - minT) / span) * plotW; };
+      var grid = rowMeta.map(function (rm, idx) {
+        var cy = padT + idx * rowH + rowH / 2;
+        return '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + cy.toFixed(1) + '" y2="' + cy.toFixed(1) + '" stroke="#ece0eb" stroke-width="1" stroke-dasharray="2 3"/>' +
+          '<text x="0" y="' + (cy + 3).toFixed(1) + '" fill="' + rm.color + '" font-family="Geist Mono, monospace" font-size="7.5">' + rm.label + '</text>';
+      }).join('');
+      var connectors = '';
+      var blocks = segs.map(function (s, idx) {
+        var x1 = xOf(s.t), x2 = xOf(s.t + s.d * 1000), y = yOfKey[s.s], col = colOfKey[s.s] || '#7c5894';
+        if (y === undefined) return '';
+        if (idx > 0) {
+          var py = yOfKey[segs[idx - 1].s];
+          if (py !== undefined && py !== y) {
+            connectors += '<line x1="' + x1.toFixed(1) + '" x2="' + x1.toFixed(1) + '" y1="' + (Math.min(py, y) + barH / 2).toFixed(1) + '" y2="' + (Math.max(py, y) + barH / 2).toFixed(1) + '" stroke="#cbb5cb" stroke-width="0.9" opacity="0.75"/>';
+          }
+        }
+        return '<rect x="' + x1.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(1.5, x2 - x1).toFixed(1) + '" height="' + barH.toFixed(1) + '" fill="' + col + '" fill-opacity="0.88"/>';
+      }).join('');
+      var bd = new Date(minT), wd = new Date(maxT);
+      var bedStr = formatTime12FromHM(bd.getHours(), bd.getMinutes());
+      var wakeStr = formatTime12FromHM(wd.getHours(), wd.getMinutes());
+      stageHtml =
+        '<div style="margin-top:14px;padding-top:10px;border-top:1px dotted #dcc7da;">' +
+          '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;font-family:Geist Mono,monospace;font-size:0.66rem;color:#9a86a2;">' +
+            '<span>sleep stages</span>' +
+            '<span>deep ' + fmtSleepHM(deep) + ' · rem ' + fmtSleepHM(rem) + '</span>' +
+          '</div>' +
+          '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;">' +
+            grid + connectors + blocks +
+            '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
+            '<text x="' + padL + '" y="' + (H - 3) + '" text-anchor="start" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8">' + bedStr + '</text>' +
+            '<text x="' + (W - padR) + '" y="' + (H - 3) + '" text-anchor="end" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8">' + wakeStr + '</text>' +
+          '</svg>' +
+        '</div>';
+    } else if (tot > 0) {
+      stageHtml = '<div style="margin-top:12px;">' +
           '<div style="display:flex;height:9px;border:1px solid #dcc7da;overflow:hidden;">' +
             '<div style="width:' + ((deep / tot) * 100).toFixed(1) + '%;background:#5c6a94;"></div>' +
             '<div style="width:' + ((rem / tot) * 100).toFixed(1) + '%;background:#7c5894;"></div>' +
@@ -138,8 +189,8 @@
           '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:6px;font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;">' +
             '<span>deep ' + fmtSleepHM(deep) + '</span><span>rem ' + fmtSleepHM(rem) + '</span><span>light ' + fmtSleepHM(light) + '</span>' +
           '</div>' +
-        '</div>'
-      : '';
+        '</div>';
+    }
 
     var cell = function (lbl, val, col) {
       return '<div style="padding:8px 10px;border:1px solid #dcc7da;background:#fefafd;">' +
