@@ -142,7 +142,18 @@
       var activate = function (entry) {
         if (!entry || entry.g === activeEl) return;
         activeEl = entry.g;
-        if (target) target.textContent = entry.g.dataset.readout || target.dataset.default || '';
+        if (target) {
+          var eb = target.querySelector('.chart-head-eyebrow');
+          var vl = target.querySelector('.chart-head-val');
+          var sb = target.querySelector('.chart-head-sub');
+          if (eb && vl) {
+            eb.textContent = entry.g.dataset.eyebrow || eb.dataset.default || '';
+            vl.textContent = entry.g.dataset.val || vl.dataset.default || '';
+            if (sb) sb.textContent = entry.g.dataset.sub != null ? entry.g.dataset.sub : (sb.dataset.default || '');
+          } else {
+            target.textContent = entry.g.dataset.readout || target.dataset.default || '';
+          }
+        }
         if (cursor) {
           cursor.setAttribute('x1', entry.x.toFixed(1));
           cursor.setAttribute('x2', entry.x.toFixed(1));
@@ -153,7 +164,18 @@
 
       var reset = function () {
         activeEl = null;
-        if (target && target.dataset.default) target.textContent = target.dataset.default;
+        if (target) {
+          var eb = target.querySelector('.chart-head-eyebrow');
+          var vl = target.querySelector('.chart-head-val');
+          var sb = target.querySelector('.chart-head-sub');
+          if (eb && vl) {
+            eb.textContent = eb.dataset.default || '';
+            vl.textContent = vl.dataset.default || '';
+            if (sb) sb.textContent = sb.dataset.default || '';
+          } else if (target.dataset.default) {
+            target.textContent = target.dataset.default;
+          }
+        }
         if (cursor) cursor.style.display = 'none';
         hits.forEach(function (h) { h.style.opacity = '1'; });
       };
@@ -211,7 +233,7 @@
      Apple Health-Style Chart Builders (Public /health.html)
      ======================================================================== */
 
-  function chartCard(title, rangeTag, eyebrow, headlineVal, headlineSub, svgHtml, readoutId, readoutDefault, legendHtml) {
+  function chartCard(title, rangeTag, eyebrow, headlineVal, headlineSub, svgHtml, headId, legendHtml) {
     return (
       '<div class="pbox pbox--telemetry" style="margin-bottom:14px;">' +
         '<div class="pbox-header">' +
@@ -219,16 +241,15 @@
           '<span class="pbox-actions"><span class="pbox-meta">' + escHtml(rangeTag) + '</span></span>' +
         '</div>' +
         '<div class="meds-chart-body">' +
-          '<div class="chart-head">' +
+          '<div class="chart-head" id="' + headId + '">' +
             '<div>' +
-              '<div class="chart-head-eyebrow">' + escHtml(eyebrow) + '</div>' +
-              '<div class="chart-head-val">' + escHtml(headlineVal) + '</div>' +
+              '<div class="chart-head-eyebrow" data-default="' + escHtml(eyebrow) + '">' + escHtml(eyebrow) + '</div>' +
+              '<div class="chart-head-val" data-default="' + escHtml(headlineVal) + '">' + escHtml(headlineVal) + '</div>' +
             '</div>' +
-            (headlineSub ? '<div class="chart-head-sub">' + escHtml(headlineSub) + '</div>' : '') +
+            '<div class="chart-head-sub" data-default="' + escHtml(headlineSub || '') + '">' + escHtml(headlineSub || '') + '</div>' +
           '</div>' +
           svgHtml +
           (legendHtml ? '<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;">' + legendHtml + '</div>' : '') +
-          '<div class="chart-readout" id="' + readoutId + '" data-default="' + escHtml(readoutDefault) + '">' + escHtml(readoutDefault) + '</div>' +
         '</div>' +
       '</div>'
     );
@@ -270,9 +291,8 @@
       var p = r.date.split('-');
       var lbl = (i % step === 0 || i === list.length - 1)
         ? '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + p[2] + '-' + p[1] + '</text>' : '';
-      var ro = p[2] + '-' + p[1] + ' · ' + fmtSleepHM(r.sleepMin) +
-        ((dH + rH + lH > 0) ? (' (deep ' + fmtSleepHM(r.deepMin) + ' · rem ' + fmtSleepHM(r.remMin) + ' · light ' + fmtSleepHM(r.lightMin) + ')') : '');
-      return '<g class="chart-hit" data-readout="' + escHtml(ro) + '" style="cursor:pointer;"><rect x="' + (padL + i * slotW).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/>' + segs + lbl + '</g>';
+      var subStr = (dH + rH + lH > 0) ? ('deep ' + fmtSleepHM(r.deepMin) + ' · rem ' + fmtSleepHM(r.remMin) + ' · light ' + fmtSleepHM(r.lightMin)) : '';
+      return '<g class="chart-hit" data-eyebrow="' + escHtml(p[2] + '-' + p[1] + '-' + p[0]) + '" data-val="' + escHtml(fmtSleepHM(r.sleepMin)) + '" data-sub="' + escHtml(subStr) + '" style="cursor:pointer;"><rect x="' + (padL + i * slotW).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/>' + segs + lbl + '</g>';
     }).join('');
 
     var svg = '<svg class="scrub-svg" data-target="pub-sleep-ro" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
@@ -284,12 +304,13 @@
     var avgSleep = avgNum(list.map(function (r) { return r.sleepMin; }));
     var avgDeep = avgNum(list.map(function (r) { return r.deepMin; }));
     var avgRem = avgNum(list.map(function (r) { return r.remMin; }));
-    var sub = (avgDeep != null && avgRem != null) ? ('deep ' + fmtSleepHM(avgDeep) + ' · rem ' + fmtSleepHM(avgRem)) : (list.length + ' nights');
+    var avgLight = avgNum(list.map(function (r) { return r.lightMin; }));
+    var sub = (avgDeep != null && avgRem != null) ? ('deep ' + fmtSleepHM(avgDeep) + ' · rem ' + fmtSleepHM(avgRem) + (avgLight != null ? (' · light ' + fmtSleepHM(avgLight)) : '')) : (list.length + ' nights');
     var leg = '<span style="font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;"><span class="tab-dot" style="background:#5c6a94;margin-right:4px;"></span>deep</span>' +
       '<span style="font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;"><span class="tab-dot" style="background:#7c5894;margin-right:4px;"></span>rem</span>' +
       '<span style="font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;"><span class="tab-dot" style="background:#b45372;opacity:0.55;margin-right:4px;"></span>light</span>';
 
-    return chartCard('sleep stages', days + 'd', list.length > 1 ? 'daily average' : 'latest night', fmtSleepHM(avgSleep), sub, svg, 'pub-sleep-ro', 'hover or tap a bar to inspect stages', leg);
+    return chartCard('sleep stages', days + 'd', list.length > 1 ? 'daily average' : 'latest night', fmtSleepHM(avgSleep), sub, svg, 'pub-sleep-ro', leg);
   }
 
   function buildRecoveryCard(rows, days) {
@@ -315,10 +336,10 @@
       var p = r.date.split('-');
       var lbl = (i % step === 0 || i === list.length - 1)
         ? '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + p[2] + '-' + p[1] + '</text>' : '';
-      var ro = p[2] + '-' + p[1] + ' · recovery ' + r.recovery + '%' +
-        (r.hrv != null ? (' · hrv ' + Math.round(r.hrv) + 'ms') : '') +
-        (r.rhr != null ? (' · rhr ' + Math.round(r.rhr) + 'bpm') : '');
-      return '<g class="chart-hit" data-readout="' + escHtml(ro) + '" style="cursor:pointer;">' +
+      var subParts = [];
+      if (r.hrv != null) subParts.push('hrv ' + Math.round(r.hrv) + ' ms');
+      if (r.rhr != null) subParts.push('rhr ' + Math.round(r.rhr) + ' bpm');
+      return '<g class="chart-hit" data-eyebrow="' + escHtml(p[2] + '-' + p[1] + '-' + p[0]) + '" data-val="' + r.recovery + '%" data-sub="' + escHtml(subParts.join(' · ')) + '" style="cursor:pointer;">' +
         '<rect x="' + (padL + i * slotW).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/>' +
         '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(2, padT + plotH - y).toFixed(1) + '" fill="' + col + '" fill-opacity="0.72"/>' +
         lbl + '</g>';
@@ -330,7 +351,7 @@
     var avgRec = avgNum(list.map(function (r) { return r.recovery; }));
     var latest = list[list.length - 1];
     var sub = latest.recovery >= 67 ? 'green zone (67–100%)' : (latest.recovery >= 34 ? 'yellow zone (34–66%)' : 'red zone (<34%)');
-    return chartCard('recovery', days + 'd', list.length > 1 ? 'average' : 'latest', Math.round(avgRec) + '%', sub, svg, 'pub-rec-ro', 'hover or tap a day to inspect recovery');
+    return chartCard('recovery', days + 'd', list.length > 1 ? 'average' : 'latest', Math.round(avgRec) + '%', sub, svg, 'pub-rec-ro', '');
   }
 
   function buildHrvRhrCard(rows, days) {
@@ -352,10 +373,9 @@
       if (r.hrv != null) { hPts.push(x + ',' + yH(r.hrv).toFixed(1)); dots += '<circle cx="' + x + '" cy="' + yH(r.hrv).toFixed(1) + '" r="3.2" fill="#7c5894"/>'; }
       if (r.rhr != null) { rPts.push(x + ',' + yR(r.rhr).toFixed(1)); dots += '<circle cx="' + x + '" cy="' + yR(r.rhr).toFixed(1) + '" r="3.2" fill="#b45372"/>'; }
       var p = r.date.split('-');
-      var ro = p[2] + '-' + p[1] +
-        (r.hrv != null ? (' · hrv ' + Math.round(r.hrv) + ' ms') : '') +
-        (r.rhr != null ? (' · rhr ' + Math.round(r.rhr) + ' bpm') : '');
-      hits += '<g class="chart-hit" data-x="' + x + '" data-readout="' + escHtml(ro) + '" style="cursor:pointer;"><rect x="' + (Number(x) - slotW / 2).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/></g>';
+      var vStr = (r.hrv != null ? (Math.round(r.hrv) + ' ms') : '-') + ' · ' + (r.rhr != null ? (Math.round(r.rhr) + ' bpm') : '-');
+      var sStr = r.recovery != null ? ('recovery ' + r.recovery + '%') : '';
+      hits += '<g class="chart-hit" data-x="' + x + '" data-eyebrow="' + escHtml(p[2] + '-' + p[1] + '-' + p[0]) + '" data-val="' + escHtml(vStr) + '" data-sub="' + escHtml(sStr) + '" style="cursor:pointer;"><rect x="' + (Number(x) - slotW / 2).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/></g>';
     });
     var lbls = list.map(function (r, i) {
       var step = list.length <= 7 ? 1 : (list.length <= 14 ? 2 : 5);
@@ -378,7 +398,7 @@
     var val = (avgH != null ? (Math.round(avgH) + ' ms') : '-') + ' · ' + (avgR != null ? (Math.round(avgR) + ' bpm') : '-');
     var leg = '<span style="font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;"><span class="tab-dot" style="background:#7c5894;margin-right:4px;"></span>hrv (ms)</span>' +
       '<span style="font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;"><span class="tab-dot" style="background:#b45372;margin-right:4px;"></span>rhr (bpm)</span>';
-    return chartCard('hrv & rhr', days + 'd', list.length > 1 ? 'average' : 'latest', val, '', svg, 'pub-hrv-ro', 'hover or tap a point to inspect', leg);
+    return chartCard('hrv & rhr', days + 'd', list.length > 1 ? 'average' : 'latest', val, '', svg, 'pub-hrv-ro', leg);
   }
 
   function buildActivityCard(rows, days) {
@@ -398,18 +418,19 @@
       var step = list.length <= 7 ? 1 : (list.length <= 14 ? 2 : 5);
       var lbl = (i % step === 0 || i === list.length - 1)
         ? '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + p[2] + '-' + p[1] + '</text>' : '';
-      var ro = p[2] + '-' + p[1] +
-        (r.activeKcal != null ? (' · ' + Math.round(r.activeKcal) + ' kcal') : '') +
-        (r.workoutMin != null ? (' · workout ' + Math.round(r.workoutMin) + 'm') : '') +
-        (r.steps != null ? (' · ' + Math.round(r.steps).toLocaleString() + ' steps') : '');
-      return '<g class="chart-hit" data-readout="' + escHtml(ro) + '" style="cursor:pointer;"><rect x="' + (padL + i * slotW).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/><rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(2, padT + plotH - y).toFixed(1) + '" fill="#b06722" fill-opacity="0.65"/>' + lbl + '</g>';
+      var valStr = Math.round(v) + (useKcal ? ' kcal' : ' min');
+      var subParts = [];
+      if (r.steps != null) subParts.push(Math.round(r.steps).toLocaleString() + ' steps');
+      if (useKcal && r.workoutMin != null) subParts.push('workout ' + Math.round(r.workoutMin) + 'm');
+      return '<g class="chart-hit" data-eyebrow="' + escHtml(p[2] + '-' + p[1] + '-' + p[0]) + '" data-val="' + escHtml(valStr) + '" data-sub="' + escHtml(subParts.join(' · ')) + '" style="cursor:pointer;"><rect x="' + (padL + i * slotW).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/><rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(2, padT + plotH - y).toFixed(1) + '" fill="#b06722" fill-opacity="0.65"/>' + lbl + '</g>';
     }).join('');
     var svg = '<svg class="scrub-svg" data-target="pub-act-ro" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
       '<text x="2" y="' + (padT + 5) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(maxV) + '</text>' +
       bars + '</svg>';
     var avg = avgNum(list.map(valFn));
-    return chartCard('activity', days + 'd', list.length > 1 ? 'daily average' : 'latest', Math.round(avg) + (useKcal ? ' kcal' : ' min'), '', svg, 'pub-act-ro', 'hover or tap a day to inspect activity');
+    var avgSteps = avgNum(list.map(function (r) { return r.steps; }));
+    return chartCard('activity', days + 'd', list.length > 1 ? 'daily average' : 'latest', Math.round(avg) + (useKcal ? ' kcal' : ' min'), avgSteps != null ? (Math.round(avgSteps).toLocaleString() + ' avg steps') : '', svg, 'pub-act-ro', '');
   }
 
   function buildHypnogramCard(latest) {
@@ -461,8 +482,9 @@
       }
       var dStart = new Date(s.t);
       var dEnd = new Date(s.t + s.d * 1000);
-      var ro = s.s + ' · ' + formatTime12(dStart.getHours(), dStart.getMinutes()) + ' – ' + formatTime12(dEnd.getHours(), dEnd.getMinutes()) + ' (' + Math.max(1, Math.round(s.d / 60)) + 'm)';
-      return '<g class="chart-hit" data-readout="' + escHtml(ro) + '" style="cursor:pointer;">' +
+      var durM = Math.max(1, Math.round(s.d / 60));
+      var winStr = formatTime12(dStart.getHours(), dStart.getMinutes()) + ' – ' + formatTime12(dEnd.getHours(), dEnd.getMinutes());
+      return '<g class="chart-hit" data-eyebrow="' + escHtml(s.s) + '" data-val="' + escHtml(fmtSleepHM(durM)) + '" data-sub="' + escHtml(winStr) + '" style="cursor:pointer;">' +
         '<rect x="' + x1.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(2, x2 - x1).toFixed(1) + '" height="' + barH.toFixed(1) + '" fill="' + col + '" fill-opacity="0.88"/>' +
       '</g>';
     }).join('');
@@ -486,7 +508,7 @@
       'bedtime ' + bedStr + ' · wake ' + wakeStr,
       svg,
       'pub-hypno-ro',
-      'hover or tap a stage block to inspect time window'
+      ''
     );
   }
 
@@ -521,7 +543,7 @@
         metaEl.innerHTML =
           '<span class="info-tip-wrap">' +
             '<span>' + escHtml(syncLabel) + '</span>' +
-            '<button type="button" class="info-tip-btn" aria-label="Source note">*</button>' +
+            '<button type="button" class="info-tip-btn" aria-label="Device info">i</button>' +
             '<span class="info-tip-pop" style="left:0;right:auto;top:calc(100% + 6px);bottom:auto;">tracked with whoop 4.0</span>' +
           '</span>';
         bindPubScrub(metaEl);
