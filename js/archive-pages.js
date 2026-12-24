@@ -151,9 +151,17 @@
       btn.onclick = function (e) {
         e.stopPropagation();
         var wrap = btn.closest('.info-tip-wrap');
-        if (wrap) wrap.classList.toggle('is-open');
+        var wasOpen = wrap && wrap.classList.contains('is-open');
+        document.querySelectorAll('.info-tip-wrap.is-open').forEach(function (w) { w.classList.remove('is-open'); });
+        if (wrap && !wasOpen) wrap.classList.add('is-open');
       };
     });
+    if (!window._pubInfoTipBound) {
+      window._pubInfoTipBound = true;
+      document.addEventListener('click', function () {
+        document.querySelectorAll('.info-tip-wrap.is-open').forEach(function (w) { w.classList.remove('is-open'); });
+      });
+    }
   }
 
   /* ========================================================================
@@ -470,8 +478,8 @@
         metaEl.innerHTML =
           '<span class="info-tip-wrap">' +
             '<span>' + escHtml(syncLabel) + '</span>' +
-            '<button type="button" class="info-tip-btn" aria-label="Device info">i</button>' +
-            '<span class="info-tip-pop">tracked with whoop 4.0</span>' +
+            '<button type="button" class="info-tip-btn" aria-label="Source note">*</button>' +
+            '<span class="info-tip-pop" style="left:0;right:auto;top:calc(100% + 6px);bottom:auto;">tracked with whoop 4.0</span>' +
           '</span>';
         bindPubScrub(metaEl);
       }
