@@ -17,6 +17,8 @@ permalink: /health.html
     <span class="health-filter-sep" aria-hidden="true">·</span>
     <button type="button" class="health-filter-btn" data-htab="heart">heart</button>
     <span class="health-filter-sep" aria-hidden="true">·</span>
+    <button type="button" class="health-filter-btn" data-htab="activity">activity</button>
+    <span class="health-filter-sep" aria-hidden="true">·</span>
     <button type="button" class="health-filter-btn" data-htab="intake">intake</button>
   </div>
   <div class="filter-pills" id="archive-meds-range" style="margin:0;">

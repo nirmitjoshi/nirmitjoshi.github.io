@@ -382,8 +382,8 @@
     var hPts = [], rPts = [], dots = '', hits = '', slotW = plotW / Math.max(1, list.length);
     list.forEach(function (r, i) {
       var x = xOf(i).toFixed(1);
-      if (r.hrv != null) { hPts.push(x + ',' + yH(r.hrv).toFixed(1)); dots += '<circle cx="' + x + '" cy="' + yH(r.hrv).toFixed(1) + '" r="3.2" fill="#7c5894"/>'; }
-      if (r.rhr != null) { rPts.push(x + ',' + yR(r.rhr).toFixed(1)); dots += '<circle cx="' + x + '" cy="' + yR(r.rhr).toFixed(1) + '" r="3.2" fill="#b45372"/>'; }
+      if (r.hrv != null) { var yh = yH(r.hrv); hPts.push(x + ',' + yh.toFixed(1)); dots += '<rect x="' + (Number(x) - 3).toFixed(1) + '" y="' + (yh - 3).toFixed(1) + '" width="6" height="6" fill="#7c5894"/>'; }
+      if (r.rhr != null) { var yr = yR(r.rhr); rPts.push(x + ',' + yr.toFixed(1)); dots += '<rect x="' + (Number(x) - 3).toFixed(1) + '" y="' + (yr - 3).toFixed(1) + '" width="6" height="6" fill="#b45372"/>'; }
       var p = r.date.split('-');
       var vStr = (r.hrv != null ? (Math.round(r.hrv) + ' ms') : '-') + ' · ' + (r.rhr != null ? (Math.round(r.rhr) + ' bpm') : '-');
       var sStr = r.recovery != null ? ('recovery ' + r.recovery + '%') : '';
@@ -570,7 +570,9 @@
       } else if (activeTab === 'sleep') {
         html = buildHypnogramCard(latest) + buildSleepCard(list, days);
       } else if (activeTab === 'heart') {
-        html = buildRecoveryCard(list, days) + buildHrvRhrCard(list, days) + buildActivityCard(list, days);
+        html = buildRecoveryCard(list, days) + buildHrvRhrCard(list, days);
+      } else if (activeTab === 'activity') {
+        html = buildActivityCard(list, days);
       }
       mountEl.innerHTML = html || '<div class="log-empty">sleep and recovery data will appear here once synced.</div>';
       bindPubScrub(mountEl);

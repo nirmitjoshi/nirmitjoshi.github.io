@@ -547,6 +547,20 @@ a:hover {
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  height: 100%;
+}
+
+.bento-side .intake-box {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.bento-side .intake-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
 /* ---------- 1. LOGS / QUOTES FEED BOX ---------- */
