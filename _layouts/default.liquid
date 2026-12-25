@@ -3,6 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#faf4f8">
         <title>{{ page.title }} - {{ site.title }}</title>
         <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png">
         <link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/favicon-32x32.png">
@@ -11,11 +12,11 @@
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;1,300;1,400&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Geist+Mono:wght@400;500&display=swap">
-        <link rel="stylesheet" href="/css/default.css?v=21" />
+        <link rel="stylesheet" href="/css/default.css?v=22" />
         <meta name="description" content="{{ page.description }}">
         <meta property="og:title" content="{{ page.title }}">
         <meta property="og:description" content="{{ page.description }}">
-        <meta property="og:type" content="article">
+        <meta property="og:type" content="{% if page.collection == "posts" %}article{% else %}website{% endif %}">
         <meta property="og:site_name" content="{{ site.title }}">
         {% assign permalink_first = page.permalink | slice: 0, 1 %}
         <meta property="og:url" content="{% if page.permalink == "/" %}{{ site.base_url }}/{% elsif permalink_first == "/" %}{{ site.base_url }}{{ page.permalink }}{% else %}{{ site.base_url }}/{{ page.permalink }}{% endif %}">
@@ -89,13 +90,13 @@
         <script defer src="/js/code-copy.js?v=2"></script>
         {% endif %}
         {% if page.permalink == "/" or page.permalink == "" or page.permalink == "index.html" or page.permalink == "/index.html" %}
-        <script defer src="/js/home-widgets.js?v=13"></script>
+        <script defer src="/js/home-widgets.js?v=14"></script>
         {% endif %}
         {% if page.permalink contains "meds.html" or page.permalink contains "health.html" %}
-        <script defer src="/js/archive-pages.js?v=19"></script>
+        <script defer src="/js/archive-pages.js?v=20"></script>
         {% endif %}
         {% if page.permalink contains "library.html" %}
-        <script defer src="/js/resources-page.js?v=17"></script>
+        <script defer src="/js/resources-page.js?v=18"></script>
         {% endif %}
     </body>
 </html>

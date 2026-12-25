@@ -35,6 +35,10 @@
 
   var ARROW_SVG =
     '<svg class="vault-arrow" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>';
+  var REASON_ARROW_SVG =
+    '<svg class="vault-reason-arrow" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 2v5.5h6.5M6.5 5L9 7.5 6.5 10"/></svg>';
+  var searchSeq = 0;
+  var askSeq = 0;
 
   var state = {
     q: '',
@@ -87,7 +91,7 @@
           tagsStrip +
           (it.added ? '<span class="vault-date">' + esc(formatYmdToDmy(it.added)) + '</span>' : '') +
         '</div>' +
-        (reason ? '<p class="vault-ask-reason">↳ ' + esc(reason) + '</p>' : '') +
+        (reason ? '<p class="vault-ask-reason">' + REASON_ARROW_SVG + esc(reason) + '</p>' : '') +
         (it.summary ? '<p class="vault-card-summary">' + esc(it.summary) + '</p>' : '') +
       '</article>'
     );
@@ -181,7 +185,7 @@
   }
 
   function hasActiveFilter() {
-    return Boolean(state.q || state.tag);
+    return Boolean(state.q || state.tag || state.kind !== 'all');
   }
 
   function fetchVaultMeta() {
@@ -203,16 +207,23 @@
 
   function fetchVault(append) {
     if (!append && !hasActiveFilter()) {
+      searchSeq++;
       state.hasSearched = false;
       state.items = [];
+      if (searchBtn) { searchBtn.disabled = false; searchBtn.textContent = 'search'; }
+      if (moreBtn) { moreBtn.disabled = false; moreBtn.textContent = 'load more'; }
       renderIdlePrompt();
       return;
     }
+    var seq = ++searchSeq;
     state.hasSearched = true;
-    if (boxTitleEl) boxTitleEl.textContent = 'search · fts5';
+    if (boxTitleEl) boxTitleEl.textContent = 'search results';
     if (resultsClearBtn) resultsClearBtn.hidden = false;
-    if (!append) {
+    if (append) {
+      if (moreBtn) { moreBtn.disabled = true; moreBtn.textContent = 'loading...'; }
+    } else {
       state.offset = 0;
+      if (searchBtn) { searchBtn.disabled = true; searchBtn.textContent = 'searching...'; }
       listEl.innerHTML = '<div class="log-loading">searching...</div>';
     }
     var params = new URLSearchParams();
@@ -226,6 +237,7 @@
     fetch(endpoint, { headers: { Accept: 'application/json' } })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (data) {
+        if (seq !== searchSeq) return;
         var nextItems = Array.isArray(data.items) ? data.items : [];
         state.items = append ? state.items.concat(nextItems) : nextItems;
         state.total = typeof data.total === 'number' ? data.total : state.items.length;
@@ -236,11 +248,17 @@
         renderList(append);
       })
       .catch(function () {
+        if (seq !== searchSeq) return;
         if (!append) {
           state.items = [];
           state.total = 0;
           listEl.innerHTML = '<div class="log-empty">unable to load resources right now.</div>';
         }
+      })
+      .finally(function () {
+        if (seq !== searchSeq) return;
+        if (searchBtn) { searchBtn.disabled = false; searchBtn.textContent = 'search'; }
+        if (moreBtn) { moreBtn.disabled = false; moreBtn.textContent = 'load more'; }
       });
   }
 
@@ -264,10 +282,11 @@
       if (searchEl) searchEl.focus();
       return;
     }
+    var seq = ++askSeq;
     updateAskButtonLabel(true);
     askPanel.hidden = false;
     askPanel.innerHTML =
-      '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>ask ai · llama-3.3-70b</span></span><span class="pbox-meta">searching...</span></div>' +
+      '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>ask ai</span></span><span class="pbox-meta">searching...</span></div>' +
       '<div class="log-loading">finding minimal resources for your query...</div>';
 
     var endpoint = apiBase ? apiBase + '/public/vault/ask' : '/api/public/vault/ask';
@@ -283,6 +302,7 @@
         return r.json().then(function (d) { return { status: r.status, data: d }; });
       })
       .then(function (res) {
+        if (seq !== askSeq) return;
         if (typeof res.data.remaining === 'number') {
           state.askRemaining = res.data.remaining;
         }
@@ -291,7 +311,7 @@
         if (res.status === 429 || res.status >= 400) {
           askPanel.innerHTML =
             '<div class="pbox-header">' +
-              '<span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>ask ai · llama-3.3-70b</span></span>' +
+              '<span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>ask ai</span></span>' +
               '<button type="button" class="vault-tag-clear" id="vault-pub-ask-close">close</button>' +
             '</div>' +
             '<div class="vault-ask-body"><p class="vault-ask-note">' + esc(res.data.error || 'Ask AI unavailable right now.') + '</p></div>';
@@ -304,7 +324,7 @@
         var remLabel = state.askRemaining !== null ? (state.askRemaining + ' left today') : '';
         askPanel.innerHTML =
           '<div class="pbox-header">' +
-            '<span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>ask ai · llama-3.3-70b</span></span>' +
+            '<span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>ask ai</span></span>' +
             '<span class="pbox-actions">' +
               (remLabel ? '<span class="pbox-meta">' + esc(remLabel) + '</span>' : '') +
               '<button type="button" class="vault-tag-clear" id="vault-pub-ask-close">close</button>' +
@@ -321,10 +341,16 @@
         if (closeBtn) closeBtn.onclick = closeAskPanel;
       })
       .catch(function () {
+        if (seq !== askSeq) return;
         updateAskButtonLabel(false);
         askPanel.innerHTML =
-          '<div class="pbox-header"><span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>ask ai</span></span></div>' +
+          '<div class="pbox-header">' +
+            '<span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>ask ai</span></span>' +
+            '<button type="button" class="vault-tag-clear" id="vault-pub-ask-close">close</button>' +
+          '</div>' +
           '<div class="log-empty">ask ai request failed. keyword search still works.</div>';
+        var closeErrBtn = document.getElementById('vault-pub-ask-close');
+        if (closeErrBtn) closeErrBtn.onclick = closeAskPanel;
       });
   }
 
@@ -359,14 +385,29 @@
 
   if (resultsClearBtn) {
     resultsClearBtn.addEventListener('click', function () {
+      searchSeq++;
       clearSearchInputOnly();
       state.tag = '';
+      state.kind = 'all';
       state.hasSearched = false;
       state.items = [];
+      if (kindsEl) {
+        kindsEl.querySelectorAll('.filter-pill').forEach(function (b) {
+          b.classList.toggle('is-active', b.dataset.kind === 'all');
+        });
+      }
+      if (searchBtn) { searchBtn.disabled = false; searchBtn.textContent = 'search'; }
+      if (moreBtn) { moreBtn.disabled = false; moreBtn.textContent = 'load more'; }
       renderActiveTagBar();
       renderIdlePrompt();
     });
   }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && askPanel && !askPanel.hidden) {
+      closeAskPanel();
+    }
+  });
 
   if (searchBtn) {
     searchBtn.addEventListener('click', function () {

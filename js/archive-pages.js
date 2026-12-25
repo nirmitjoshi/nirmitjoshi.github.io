@@ -11,8 +11,8 @@
   var isLocalDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
   var params = isLocalDev ? new URLSearchParams(window.location.search) : new URLSearchParams();
   var apiBase = (params.get('api') || '').replace(/\/+$/, '');
-  var MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var PIRU_ACTIVE_FLOOR = 0.03;
+  var scrubCleanups = [];
 
   function pad2(n) { return n < 10 ? '0' + n : '' + n; }
 
@@ -118,17 +118,41 @@
       var wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
       return wd + ', ' + formatTime12(d.getHours(), d.getMinutes());
     }
-    return d.getDate() + ' ' + MONTH_SHORT[d.getMonth()];
+    return pad2(d.getDate()) + '-' + pad2(d.getMonth() + 1) + '-' + d.getFullYear();
+  }
+
+  function findHitIndexAt(hitCenters, vx) {
+    var lo = 0, hi = hitCenters.length - 1;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      var e = hitCenters[mid];
+      if (vx < e.x1) hi = mid - 1;
+      else if (vx > e.x2) lo = mid + 1;
+      else return mid;
+    }
+    var bestIdx = Math.max(0, Math.min(hitCenters.length - 1, lo));
+    if (hi >= 0 && Math.abs(hitCenters[hi].x - vx) < Math.abs(hitCenters[bestIdx].x - vx)) {
+      bestIdx = hi;
+    }
+    return bestIdx;
   }
 
   function bindPubScrub(root) {
+    if (root.id === 'public-health-body') {
+      while (scrubCleanups.length) {
+        scrubCleanups.pop()();
+      }
+    }
     root.querySelectorAll('.scrub-svg').forEach(function (svg) {
       var target = document.getElementById(svg.dataset.target);
       var cursor = svg.querySelector('.scrub-cursor');
       var hits = Array.prototype.slice.call(svg.querySelectorAll('.chart-hit'));
       if (!hits.length) return;
 
-      // Precompute viewBox X centers for smooth finger/mouse scrubbing
+      svg.setAttribute('tabindex', '0');
+      svg.setAttribute('role', 'img');
+      if (!svg.getAttribute('aria-label')) svg.setAttribute('aria-label', 'Interactive chart');
+
       var vb = (svg.getAttribute('viewBox') || '0 0 620 140').split(/\s+/).map(Number);
       var vbW = vb[2] || 620;
       var hitCenters = hits.map(function (g) {
@@ -137,12 +161,30 @@
         var rw = r ? (Number(r.getAttribute('width')) || 0) : 0;
         var cx = g.dataset.x ? Number(g.dataset.x) : (rx + rw / 2);
         return { g: g, x: cx, x1: r ? rx : cx, x2: r ? (rx + rw) : cx };
+      }).sort(function (a, b) { return a.x1 - b.x1 || a.x - b.x; });
+
+      var activeIdx = -1;
+      var cachedRect = null;
+      var rafPending = false;
+      var pendingClientX = null;
+
+      var invalidateRect = function () { cachedRect = null; };
+      window.addEventListener('resize', invalidateRect);
+      window.addEventListener('scroll', invalidateRect, { passive: true });
+      scrubCleanups.push(function () {
+        window.removeEventListener('resize', invalidateRect);
+        window.removeEventListener('scroll', invalidateRect);
       });
 
-      var activeEl = null;
-      var activate = function (entry) {
-        if (!entry || entry.g === activeEl) return;
-        activeEl = entry.g;
+      var activateIndex = function (idx) {
+        if (idx < 0 || idx >= hitCenters.length || idx === activeIdx) return;
+        if (activeIdx >= 0 && hitCenters[activeIdx]) {
+          hitCenters[activeIdx].g.classList.remove('is-active');
+        }
+        activeIdx = idx;
+        var entry = hitCenters[idx];
+        svg.classList.add('is-scrubbing');
+        entry.g.classList.add('is-active');
         if (target) {
           var eb = target.querySelector('.chart-head-eyebrow');
           var vl = target.querySelector('.chart-head-val');
@@ -160,11 +202,14 @@
           cursor.setAttribute('x2', entry.x.toFixed(1));
           cursor.style.display = '';
         }
-        hits.forEach(function (h) { h.style.opacity = h === entry.g ? '1' : '0.38'; });
       };
 
       var reset = function () {
-        activeEl = null;
+        if (activeIdx >= 0 && hitCenters[activeIdx]) {
+          hitCenters[activeIdx].g.classList.remove('is-active');
+        }
+        activeIdx = -1;
+        svg.classList.remove('is-scrubbing');
         if (target) {
           var eb = target.querySelector('.chart-head-eyebrow');
           var vl = target.querySelector('.chart-head-val');
@@ -178,47 +223,65 @@
           }
         }
         if (cursor) cursor.style.display = 'none';
-        hits.forEach(function (h) { h.style.opacity = '1'; });
       };
 
-      var scrubAtClientX = function (clientX) {
-        var rect = svg.getBoundingClientRect();
-        if (!rect.width) return;
-        var vx = ((clientX - rect.left) / rect.width) * vbW;
-        // Prefer exact interval containment (crucial for wide vs narrow Hypnogram blocks)
-        var best = null;
-        for (var j = 0; j < hitCenters.length; j++) {
-          if (vx >= hitCenters[j].x1 && vx <= hitCenters[j].x2) { best = hitCenters[j]; break; }
+      var flushScrub = function () {
+        rafPending = false;
+        if (pendingClientX === null) return;
+        if (!cachedRect) cachedRect = svg.getBoundingClientRect();
+        if (!cachedRect.width) return;
+        var vx = ((pendingClientX - cachedRect.left) / cachedRect.width) * vbW;
+        activateIndex(findHitIndexAt(hitCenters, vx));
+      };
+
+      var scheduleScrub = function (clientX) {
+        pendingClientX = clientX;
+        if (!rafPending) {
+          rafPending = true;
+          requestAnimationFrame(flushScrub);
         }
-        if (!best) {
-          var bestDist = Infinity;
-          for (var i = 0; i < hitCenters.length; i++) {
-            var d = Math.abs(hitCenters[i].x - vx);
-            if (d < bestDist) { bestDist = d; best = hitCenters[i]; }
-          }
-        }
-        activate(best);
       };
 
       var isPointerDown = false;
       svg.addEventListener('pointerdown', function (e) {
         isPointerDown = true;
-        scrubAtClientX(e.clientX);
+        cachedRect = svg.getBoundingClientRect();
+        scheduleScrub(e.clientX);
       });
       svg.addEventListener('pointermove', function (e) {
         if (e.pointerType === 'mouse' || isPointerDown) {
-          scrubAtClientX(e.clientX);
+          scheduleScrub(e.clientX);
         }
       });
       svg.addEventListener('pointerup', function () { isPointerDown = false; });
       svg.addEventListener('pointercancel', function () { isPointerDown = false; });
-      svg.addEventListener('mouseleave', function () { isPointerDown = false; reset(); });
+      svg.addEventListener('mouseenter', function () { cachedRect = svg.getBoundingClientRect(); });
+      svg.addEventListener('mouseleave', function () { isPointerDown = false; pendingClientX = null; reset(); });
       svg.addEventListener('touchstart', function (e) {
-        if (e.touches && e.touches[0]) scrubAtClientX(e.touches[0].clientX);
+        cachedRect = svg.getBoundingClientRect();
+        if (e.touches && e.touches[0]) scheduleScrub(e.touches[0].clientX);
       }, { passive: true });
       svg.addEventListener('touchmove', function (e) {
-        if (e.touches && e.touches[0]) scrubAtClientX(e.touches[0].clientX);
+        if (e.touches && e.touches[0]) scheduleScrub(e.touches[0].clientX);
       }, { passive: true });
+      svg.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          activateIndex(activeIdx < 0 ? 0 : Math.min(hitCenters.length - 1, activeIdx + 1));
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          activateIndex(activeIdx < 0 ? hitCenters.length - 1 : Math.max(0, activeIdx - 1));
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          activateIndex(0);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          activateIndex(hitCenters.length - 1);
+        } else if (e.key === 'Escape') {
+          reset();
+        }
+      });
+      svg.addEventListener('blur', reset);
     });
     root.querySelectorAll('.info-tip-btn').forEach(function (btn) {
       btn.onclick = function (e) {
@@ -249,7 +312,7 @@
           '<span class="pbox-actions"><span class="pbox-meta">' + escHtml(rangeTag) + '</span></span>' +
         '</div>' +
         '<div class="meds-chart-body">' +
-          '<div class="chart-head" id="' + headId + '">' +
+          '<div class="chart-head" id="' + headId + '" aria-live="polite">' +
             '<div>' +
               '<div class="chart-head-eyebrow" data-default="' + escHtml(eyebrow) + '">' + escHtml(eyebrow) + '</div>' +
               '<div class="chart-head-val" data-default="' + escHtml(headlineVal) + '">' + escHtml(headlineVal) + '</div>' +
@@ -266,7 +329,7 @@
   function buildSleepCard(rows, days) {
     var list = (rows || []).filter(function (d) { return d.sleepMin != null && d.sleepMin > 0; });
     if (!list.length) return '';
-    var W = 620, H = 148, padL = 34, padR = 12, padT = 12, padB = 22;
+    var W = 620, H = 152, padL = 38, padR = 12, padT = 12, padB = 24;
     var plotW = W - padL - padR, plotH = H - padT - padB;
     var maxH = Math.max(9, Math.ceil(Math.max.apply(null, list.map(function (r) { return r.sleepMin / 60; }))));
     var slotW = plotW / list.length, barW = Math.max(6, Math.min(28, slotW * 0.58));
@@ -277,7 +340,7 @@
     var grid = gridTicks.map(function (h) {
       var y = yOf(h).toFixed(1);
       return '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y + '" y2="' + y + '" stroke="#ece0eb" stroke-width="1"/>' +
-        (h > 0 ? '<text x="2" y="' + (Number(y) + 3) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8.5">' + h + 'h</text>' : '');
+        (h > 0 ? '<text x="2" y="' + (Number(y) + 3.5) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10">' + h + 'h</text>' : '');
     }).join('');
 
     var bars = list.map(function (r, i) {
@@ -296,18 +359,18 @@
         var yT = yOf(r.sleepMin / 60);
         segs = '<rect x="' + x.toFixed(1) + '" y="' + yT.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(1, padT + plotH - yT).toFixed(1) + '" fill="#7c5894" fill-opacity="0.65"/>';
       }
-      var step = list.length <= 7 ? 1 : (list.length <= 14 ? 2 : 5);
+      var step = list.length <= 7 ? 1 : (list.length <= 14 ? 2 : (list.length <= 35 ? 6 : 15));
       var p = r.date.split('-');
       var lbl = (i % step === 0 || i === list.length - 1)
-        ? '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + p[2] + '-' + p[1] + '</text>' : '';
+        ? '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10.5">' + p[2] + '-' + p[1] + '</text>' : '';
       var subStr = (dH + rH + lH > 0) ? ('deep ' + fmtSleepHM(r.deepMin) + ' · rem ' + fmtSleepHM(r.remMin) + ' · light ' + fmtSleepHM(r.lightMin)) : '';
       return '<g class="chart-hit" data-eyebrow="' + escHtml(p[2] + '-' + p[1] + '-' + p[0]) + '" data-val="' + escHtml(fmtSleepHM(r.sleepMin)) + '" data-sub="' + escHtml(subStr) + '" style="cursor:pointer;"><rect x="' + (padL + i * slotW).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/>' + segs + lbl + '</g>';
     }).join('');
 
-    var svg = '<svg class="scrub-svg" data-target="pub-sleep-ro" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
+    var svg = '<svg class="scrub-svg" data-target="pub-sleep-ro" aria-label="Sleep stages chart" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
       grid +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + targetY + '" y2="' + targetY + '" stroke="#b45372" stroke-opacity="0.55" stroke-dasharray="3 3"/>' +
-      '<text x="' + (W - padR) + '" y="' + (Number(targetY) - 3) + '" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="8">7.5h goal</text>' +
+      '<text x="' + (W - padR) + '" y="' + (Number(targetY) - 4) + '" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="10">7.5h goal</text>' +
       bars + '</svg>';
 
     var avgSleep = avgNum(list.map(function (r) { return r.sleepMin; }));
@@ -325,7 +388,7 @@
   function buildRecoveryCard(rows, days) {
     var list = (rows || []).filter(function (d) { return d.recovery != null; });
     if (!list.length) return '';
-    var W = 620, H = 128, padL = 38, padR = 12, padT = 12, padB = 22;
+    var W = 620, H = 132, padL = 44, padR = 12, padT = 12, padB = 24;
     var plotW = W - padL - padR, plotH = H - padT - padB;
     var slotW = plotW / list.length, barW = Math.max(6, Math.min(26, slotW * 0.56));
     var yOf = function (v) { return padT + plotH - (Math.min(100, Math.max(0, v)) / 100) * plotH; };
@@ -334,17 +397,17 @@
     var grid = [0, 34, 67, 100].map(function (v) {
       var y = yOf(v).toFixed(1);
       return '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y + '" y2="' + y + '" stroke="#ece0eb" stroke-width="1"' + (v === 34 || v === 67 ? ' stroke-dasharray="3 3"' : '') + '/>' +
-        '<text x="2" y="' + (Number(y) + 3) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8.5">' + v + '%</text>';
+        '<text x="2" y="' + (Number(y) + 3.5) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10">' + v + '%</text>';
     }).join('');
 
     var bars = list.map(function (r, i) {
       var x = padL + i * slotW + (slotW - barW) / 2;
       var y = yOf(r.recovery);
       var col = zoneCol(r.recovery);
-      var step = list.length <= 7 ? 1 : (list.length <= 14 ? 2 : 5);
+      var step = list.length <= 7 ? 1 : (list.length <= 14 ? 2 : (list.length <= 35 ? 6 : 15));
       var p = r.date.split('-');
       var lbl = (i % step === 0 || i === list.length - 1)
-        ? '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + p[2] + '-' + p[1] + '</text>' : '';
+        ? '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10.5">' + p[2] + '-' + p[1] + '</text>' : '';
       var subParts = [];
       if (r.hrv != null) subParts.push('hrv ' + Math.round(r.hrv) + ' ms');
       if (r.rhr != null) subParts.push('rhr ' + Math.round(r.rhr) + ' bpm');
@@ -354,19 +417,19 @@
         lbl + '</g>';
     }).join('');
 
-    var svg = '<svg class="scrub-svg" data-target="pub-rec-ro" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
+    var svg = '<svg class="scrub-svg" data-target="pub-rec-ro" aria-label="Recovery percentage chart" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
       grid + bars + '</svg>';
 
     var avgRec = avgNum(list.map(function (r) { return r.recovery; }));
     var latest = list[list.length - 1];
-    var sub = latest.recovery >= 67 ? 'green zone (67–100%)' : (latest.recovery >= 34 ? 'yellow zone (34–66%)' : 'red zone (<34%)');
+    var sub = latest.recovery >= 67 ? 'green zone (67-100%)' : (latest.recovery >= 34 ? 'yellow zone (34-66%)' : 'red zone (<34%)');
     return chartCard('recovery', days + 'd', list.length > 1 ? 'average' : 'latest', Math.round(avgRec) + '%', sub, svg, 'pub-rec-ro', '');
   }
 
   function buildHrvRhrCard(rows, days) {
     var list = (rows || []).filter(function (d) { return d.hrv != null || d.rhr != null; });
     if (!list.length) return '';
-    var W = 620, H = 138, padL = 38, padR = 38, padT = 18, padB = 22;
+    var W = 620, H = 144, padL = 42, padR = 42, padT = 20, padB = 24;
     var plotW = W - padL - padR, plotH = H - padT - padB;
     var xOf = function (i) { return list.length === 1 ? (padL + plotW / 2) : (padL + (i / (list.length - 1)) * plotW); };
     var hv = list.map(function (r) { return r.hrv; }).filter(function (v) { return v != null; });
@@ -390,17 +453,17 @@
       hits += '<g class="chart-hit" data-x="' + x + '" data-eyebrow="' + escHtml(p[2] + '-' + p[1] + '-' + p[0]) + '" data-val="' + escHtml(vStr) + '" data-sub="' + escHtml(sStr) + '" style="cursor:pointer;"><rect x="' + (Number(x) - slotW / 2).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/></g>';
     });
     var lbls = list.map(function (r, i) {
-      var step = list.length <= 7 ? 1 : (list.length <= 14 ? 2 : 5);
+      var step = list.length <= 7 ? 1 : (list.length <= 14 ? 2 : (list.length <= 35 ? 6 : 15));
       if (i % step !== 0 && i !== list.length - 1) return '';
       var p = r.date.split('-');
-      return '<text x="' + xOf(i).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + p[2] + '-' + p[1] + '</text>';
+      return '<text x="' + xOf(i).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10.5">' + p[2] + '-' + p[1] + '</text>';
     }).join('');
 
-    var svg = '<svg class="scrub-svg" data-target="pub-hrv-ro" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
+    var svg = '<svg class="scrub-svg" data-target="pub-hrv-ro" aria-label="HRV and resting heart rate chart" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH / 2).toFixed(1) + '" y2="' + (padT + plotH / 2).toFixed(1) + '" stroke="#ece0eb" stroke-width="1" stroke-dasharray="3 3"/>' +
-      (hv.length ? '<text x="2" y="9" fill="#7c5894" font-family="Geist Mono, monospace" font-size="8" font-weight="500">ms</text><text x="2" y="' + (padT + 4) + '" fill="#7c5894" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(hMax) + '</text><text x="2" y="' + (padT + plotH) + '" fill="#7c5894" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(hMin) + '</text>' : '') +
-      (rv.length ? '<text x="' + (W - 2) + '" y="9" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="8" font-weight="500">bpm</text><text x="' + (W - 2) + '" y="' + (padT + 4) + '" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(rMax) + '</text><text x="' + (W - 2) + '" y="' + (padT + plotH) + '" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(rMin) + '</text>' : '') +
+      (hv.length ? '<text x="2" y="11" fill="#7c5894" font-family="Geist Mono, monospace" font-size="10" font-weight="500">ms</text><text x="2" y="' + (padT + 5) + '" fill="#7c5894" font-family="Geist Mono, monospace" font-size="10">' + Math.round(hMax) + '</text><text x="2" y="' + (padT + plotH) + '" fill="#7c5894" font-family="Geist Mono, monospace" font-size="10">' + Math.round(hMin) + '</text>' : '') +
+      (rv.length ? '<text x="' + (W - 2) + '" y="11" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="10" font-weight="500">bpm</text><text x="' + (W - 2) + '" y="' + (padT + 5) + '" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="10">' + Math.round(rMax) + '</text><text x="' + (W - 2) + '" y="' + (padT + plotH) + '" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="10">' + Math.round(rMin) + '</text>' : '') +
       '<line class="scrub-cursor" x1="0" x2="0" y1="' + padT + '" y2="' + (padT + plotH) + '" stroke="#9c7598" stroke-width="1" stroke-dasharray="2 2" style="display:none;"/>' +
       (hPts.length >= 2 ? '<path d="M ' + hPts.join(' L ') + '" fill="none" stroke="#7c5894" stroke-width="1.8" stroke-linejoin="round"/>' : '') +
       (rPts.length >= 2 ? '<path d="M ' + rPts.join(' L ') + '" fill="none" stroke="#b45372" stroke-width="1.6" stroke-dasharray="4 2" stroke-linejoin="round"/>' : '') +
@@ -418,7 +481,7 @@
     if (!list.length) return '';
     var useKcal = list.some(function (d) { return d.activeKcal != null && d.activeKcal > 0; });
     var valFn = function (d) { return useKcal ? (d.activeKcal || 0) : (d.workoutMin || 0); };
-    var W = 620, H = 130, padL = 42, padR = 12, padT = 18, padB = 22;
+    var W = 620, H = 136, padL = 48, padR = 12, padT = 20, padB = 24;
     var plotW = W - padL - padR, plotH = H - padT - padB;
     var maxV = Math.max(useKcal ? 500 : 45, Math.max.apply(null, list.map(valFn)));
     var slotW = plotW / list.length, barW = Math.max(6, Math.min(26, slotW * 0.56));
@@ -427,21 +490,21 @@
       var x = padL + i * slotW + (slotW - barW) / 2;
       var y = padT + plotH - (v / maxV) * plotH;
       var p = r.date.split('-');
-      var step = list.length <= 7 ? 1 : (list.length <= 14 ? 2 : 5);
+      var step = list.length <= 7 ? 1 : (list.length <= 14 ? 2 : (list.length <= 35 ? 6 : 15));
       var lbl = (i % step === 0 || i === list.length - 1)
-        ? '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + p[2] + '-' + p[1] + '</text>' : '';
+        ? '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10.5">' + p[2] + '-' + p[1] + '</text>' : '';
       var valStr = Math.round(v) + (useKcal ? ' kcal' : ' min');
       var subParts = [];
       if (r.steps != null) subParts.push(Math.round(r.steps).toLocaleString() + ' steps');
       if (useKcal && r.workoutMin != null) subParts.push('workout ' + Math.round(r.workoutMin) + 'm');
       return '<g class="chart-hit" data-eyebrow="' + escHtml(p[2] + '-' + p[1] + '-' + p[0]) + '" data-val="' + escHtml(valStr) + '" data-sub="' + escHtml(subParts.join(' · ')) + '" style="cursor:pointer;"><rect x="' + (padL + i * slotW).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/><rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(2, padT + plotH - y).toFixed(1) + '" fill="#b06722" fill-opacity="0.65"/>' + lbl + '</g>';
     }).join('');
-    var svg = '<svg class="scrub-svg" data-target="pub-act-ro" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
+    var svg = '<svg class="scrub-svg" data-target="pub-act-ro" aria-label="Activity chart" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH / 2).toFixed(1) + '" y2="' + (padT + plotH / 2).toFixed(1) + '" stroke="#ece0eb" stroke-width="1" stroke-dasharray="3 3"/>' +
-      '<text x="2" y="9" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8">' + (useKcal ? 'kcal' : 'min') + '</text>' +
-      '<text x="2" y="' + (padT + 4) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(maxV) + '</text>' +
-      '<text x="2" y="' + (padT + plotH / 2 + 3).toFixed(1) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8.5">' + Math.round(maxV / 2) + '</text>' +
+      '<text x="2" y="11" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10">' + (useKcal ? 'kcal' : 'min') + '</text>' +
+      '<text x="2" y="' + (padT + 5) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10">' + Math.round(maxV) + '</text>' +
+      '<text x="2" y="' + (padT + plotH / 2 + 3.5).toFixed(1) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10">' + Math.round(maxV / 2) + '</text>' +
       bars + '</svg>';
     var avg = avgNum(list.map(valFn));
     var avgSteps = avgNum(list.map(function (r) { return r.steps; }));
@@ -455,7 +518,7 @@
     var maxT = latest.wakeMs || Math.max.apply(null, segs.map(function (s) { return s.t + s.d * 1000; }));
     var span = Math.max(60000, maxT - minT);
 
-    var W = 620, H = 152, padL = 78, padR = 14, padT = 14, padB = 24;
+    var W = 620, H = 158, padL = 88, padR = 14, padT = 14, padB = 26;
     var plotW = W - padL - padR, plotH = H - padT - padB;
     var rowMeta = [
       { key: 'awake', label: 'awake', mins: latest.awakeMin || 0, color: '#c46b78' },
@@ -476,8 +539,8 @@
     var grid = rowMeta.map(function (rm, idx) {
       var cy = padT + idx * rowH + rowH / 2;
       return '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + cy.toFixed(1) + '" y2="' + cy.toFixed(1) + '" stroke="#ece0eb" stroke-width="1" stroke-dasharray="2 3"/>' +
-        '<text x="2" y="' + (cy - 1).toFixed(1) + '" fill="' + rm.color + '" font-family="Geist Mono, monospace" font-size="8.5" font-weight="500">' + rm.label + '</text>' +
-        '<text x="2" y="' + (cy + 9).toFixed(1) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="8">' + escHtml(fmtSleepHM(rm.mins)) + '</text>';
+        '<text x="2" y="' + (cy - 2).toFixed(1) + '" fill="' + rm.color + '" font-family="Geist Mono, monospace" font-size="10.5" font-weight="500">' + rm.label + '</text>' +
+        '<text x="2" y="' + (cy + 10).toFixed(1) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10">' + escHtml(fmtSleepHM(rm.mins)) + '</text>';
     }).join('');
 
     var connectors = '';
@@ -498,7 +561,7 @@
       var dStart = new Date(s.t);
       var dEnd = new Date(s.t + s.d * 1000);
       var durM = Math.max(1, Math.round(s.d / 60));
-      var winStr = formatTime12(dStart.getHours(), dStart.getMinutes()) + ' – ' + formatTime12(dEnd.getHours(), dEnd.getMinutes());
+      var winStr = formatTime12(dStart.getHours(), dStart.getMinutes()) + ' - ' + formatTime12(dEnd.getHours(), dEnd.getMinutes());
       return '<g class="chart-hit" data-eyebrow="' + escHtml(s.s) + '" data-val="' + escHtml(fmtSleepHM(durM)) + '" data-sub="' + escHtml(winStr) + '" style="cursor:pointer;">' +
         '<rect x="' + x1.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(2, x2 - x1).toFixed(1) + '" height="' + barH.toFixed(1) + '" fill="' + col + '" fill-opacity="0.88"/>' +
       '</g>';
@@ -509,10 +572,10 @@
     var wakeStr = formatTime12(wd.getHours(), wd.getMinutes());
     var axis =
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
-      '<text x="' + padL + '" y="' + (H - 5) + '" text-anchor="start" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + escHtml(bedStr) + '</text>' +
-      '<text x="' + (W - padR) + '" y="' + (H - 5) + '" text-anchor="end" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="9">' + escHtml(wakeStr) + '</text>';
+      '<text x="' + padL + '" y="' + (H - 5) + '" text-anchor="start" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10.5">' + escHtml(bedStr) + '</text>' +
+      '<text x="' + (W - padR) + '" y="' + (H - 5) + '" text-anchor="end" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10.5">' + escHtml(wakeStr) + '</text>';
 
-    var svg = '<svg class="scrub-svg" data-target="pub-hypno-ro" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
+    var svg = '<svg class="scrub-svg" data-target="pub-hypno-ro" aria-label="Last night sleep stages hypnogram" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
       grid + connectors + blocks + axis + '</svg>';
 
     return chartCard(
@@ -536,6 +599,7 @@
     var days = 30;
     var activeTab = 'all'; // 'all' | 'sleep' | 'heart' | 'intake'
     var cachedData = null;
+    var healthSeq = 0;
 
     function renderView() {
       var data = cachedData;
@@ -579,11 +643,12 @@
     }
 
     function load() {
+      var seq = ++healthSeq;
       var url = (apiBase ? apiBase + '/public/health' : '/api/public/health') + '?days=' + days;
       fetch(url, { headers: { Accept: 'application/json' } })
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (data) { cachedData = data; renderView(); })
-        .catch(function () { mountEl.innerHTML = '<div class="log-empty">unable to load health metrics.</div>'; });
+        .then(function (data) { if (seq !== healthSeq) return; cachedData = data; renderView(); })
+        .catch(function () { if (seq !== healthSeq) return; mountEl.innerHTML = '<div class="log-empty">unable to load health metrics.</div>'; });
     }
 
     if (tabsEl) {
@@ -619,7 +684,12 @@
     var mountEl = document.getElementById('archive-meds-insights');
     if (!mountEl) return;
 
-    function render(dataset) {
+    var isStandalone = !document.getElementById('public-health-body');
+    var rangeEl = isStandalone ? document.getElementById('archive-meds-range') : null;
+    var selectedRange = '30';
+    var medsSeq = 0;
+
+    function render(dataset, rangeLabel) {
       var nowMs = Date.now();
       var subs = (dataset && dataset.substances) || [];
       var subById = {};
@@ -627,7 +697,7 @@
 
       var parsedLogs = ((dataset && dataset.entries) || []).map(function (e) {
         var ms = parseTakenMs(e.taken_at);
-        return { subId: e.substance_id, amount: Number(e.amount) || 0, unit: e.unit || 'mg', ms: ms, ymd: isNaN(ms) ? '' : toYMD(new Date(ms)) };
+        return { subId: e.substance_id, amount: Number(e.amount) || 0, unit: e.unit || 'mg', ms: ms, raw: e.taken_at, ymd: isNaN(ms) ? '' : toYMD(new Date(ms)) };
       }).filter(function (l) { return !isNaN(l.ms) && l.amount > 0; }).sort(function (a, b) { return a.ms - b.ms; });
 
       // 1. Active right now
@@ -669,25 +739,78 @@
               '<div class="active-med-bar"><div class="active-med-bar-fill" style="width:' + c.pct + '%;background:' + cCol + ';"></div></div>' +
             '</div>';
           }).join('')
-        : '<div class="log-empty">nothing currently modeled as active.</div>';
+        : '<div class="log-empty">no active levels right now.</div>';
+
+      var historyHtml = '';
+      if (isStandalone) {
+        var descLogs = parsedLogs.slice().reverse();
+        var metaTag = rangeLabel === 'all' ? 'past year' : (rangeLabel + 'd');
+        var rowsHtml = descLogs.length
+          ? descLogs.map(function (l) {
+              var sub = subById[l.subId] || { name: l.subId, color: '#7c5894' };
+              return '<tr>' +
+                '<td style="font-family:var(--font-mono);">' + escHtml(formatDateDMY12(l.raw)) + '</td>' +
+                '<td class="col-wrap"><span class="tab-dot" style="background:' + safeColor(sub.color) + ';margin-right:6px;"></span>' + escHtml(sub.name) + '</td>' +
+                '<td style="font-family:var(--font-mono);">' + escHtml(fmtAmt(l.amount) + ' ' + l.unit) + '</td>' +
+              '</tr>';
+            }).join('')
+          : '<tr><td colspan="3" class="log-empty">no entries in this range.</td></tr>';
+        historyHtml =
+          '<div class="pbox pbox--telemetry" style="margin-bottom:14px;">' +
+            '<div class="pbox-header">' +
+              '<span class="pbox-title"><span class="pbox-pip pbox-pip--square" aria-hidden="true"></span><span>intake log</span></span>' +
+              '<span class="pbox-actions"><span class="pbox-meta">' + escHtml(descLogs.length + ' · ' + metaTag) + '</span></span>' +
+            '</div>' +
+            '<div class="archive-table-wrap"><table><thead><tr><th>when</th><th>item</th><th>dose</th></tr></thead><tbody>' +
+              rowsHtml +
+            '</tbody></table></div>' +
+          '</div>';
+      }
 
       mountEl.innerHTML =
         '<div class="pbox pbox--window" style="margin-bottom:14px;">' +
           '<div class="pbox-header">' +
             '<span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>active right now</span></span>' +
-            '<span class="pbox-actions"><span class="pbox-meta">pk model</span></span>' +
+            '<span class="pbox-actions"><span class="pbox-meta">active levels</span></span>' +
           '</div>' +
           '<div class="meds-chart-body">' + activeHtml + '</div>' +
-        '</div>';
+        '</div>' +
+        historyHtml;
 
       bindPubScrub(mountEl);
     }
 
-    var url = apiBase ? apiBase + '/public/intakes/history' : '/api/public/intakes/history';
-    fetch(url, { headers: { Accept: 'application/json' } })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (data) { render((data && data.substances) ? data : { substances: [], entries: [] }); })
-      .catch(function () { render({ substances: [], entries: [] }); });
+    function loadMeds(range) {
+      var seq = ++medsSeq;
+      if (isStandalone) {
+        mountEl.innerHTML = '<div class="log-loading">loading intake history...</div>';
+      }
+      var qDays = isStandalone ? range : '7';
+      var url = (apiBase ? apiBase + '/public/intakes/history' : '/api/public/intakes/history') + '?days=' + encodeURIComponent(qDays);
+      fetch(url, { headers: { Accept: 'application/json' } })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (data) {
+          if (seq !== medsSeq) return;
+          render((data && data.substances) ? data : { substances: [], entries: [] }, range);
+        })
+        .catch(function () {
+          if (seq !== medsSeq) return;
+          render({ substances: [], entries: [] }, range);
+        });
+    }
+
+    if (rangeEl) {
+      rangeEl.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-range]');
+        if (!btn) return;
+        var r = btn.dataset.range;
+        selectedRange = (r === '7' || r === '90' || r === 'all') ? r : '30';
+        rangeEl.querySelectorAll('.filter-pill').forEach(function (b) { b.classList.toggle('is-active', b === btn); });
+        loadMeds(selectedRange);
+      });
+    }
+
+    loadMeds(selectedRange);
   }
 
   document.addEventListener('DOMContentLoaded', function () {

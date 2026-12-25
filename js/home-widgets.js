@@ -466,8 +466,8 @@
       empty.className = 'log-empty';
       empty.textContent = 'nothing logged today yet.';
       chartEl.appendChild(empty);
-      setReadout('today', '—', '');
-      if (statLeftEl) statLeftEl.textContent = '1st dose · —';
+      setReadout('today', '-', '');
+      if (statLeftEl) statLeftEl.textContent = '1st dose · -';
       if (statRightEl) statRightEl.textContent = '0 logged today';
       return;
     }

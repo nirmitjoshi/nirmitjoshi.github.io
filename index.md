@@ -103,7 +103,7 @@ permalink: /
           <div class="music-cover-wrap" id="music-cover-wrap"></div>
           <div class="music-info">
             <div class="music-track-viewport" id="music-track-viewport">
-              <a class="music-track" id="music-track" href="https://open.spotify.com" target="_blank" rel="noopener noreferrer">Loading track...</a>
+              <a class="music-track" id="music-track" href="https://open.spotify.com" target="_blank" rel="noopener noreferrer">loading track...</a>
             </div>
             <div class="music-artist" id="music-artist">-</div>
             <div class="music-album" id="music-album"></div>
