@@ -283,21 +283,6 @@
       });
       svg.addEventListener('blur', reset);
     });
-    root.querySelectorAll('.info-tip-btn').forEach(function (btn) {
-      btn.onclick = function (e) {
-        e.stopPropagation();
-        var wrap = btn.closest('.info-tip-wrap');
-        var wasOpen = wrap && wrap.classList.contains('is-open');
-        document.querySelectorAll('.info-tip-wrap.is-open').forEach(function (w) { w.classList.remove('is-open'); });
-        if (wrap && !wasOpen) wrap.classList.add('is-open');
-      };
-    });
-    if (!window._pubInfoTipBound) {
-      window._pubInfoTipBound = true;
-      document.addEventListener('click', function () {
-        document.querySelectorAll('.info-tip-wrap.is-open').forEach(function (w) { w.classList.remove('is-open'); });
-      });
-    }
   }
 
   /* ========================================================================
@@ -619,13 +604,7 @@
 
       var metaEl = document.getElementById('public-health-meta');
       if (metaEl) {
-        metaEl.innerHTML =
-          '<span class="info-tip-wrap">' +
-            '<span>' + escHtml(syncLabel) + '</span>' +
-            '<button type="button" class="info-tip-btn" aria-label="Device info">i</button>' +
-            '<span class="info-tip-pop" style="left:0;right:auto;top:calc(100% + 6px);bottom:auto;">tracked with whoop 4.0</span>' +
-          '</span>';
-        bindPubScrub(metaEl);
+        metaEl.textContent = 'whoop 4.0 · ' + syncLabel;
       }
 
       var html = '';

@@ -182,7 +182,6 @@ nav {
   gap: 5px;
   font-family: var(--font-mono);
   font-size: 0.74rem;
-  letter-spacing: 0.04em;
 }
 
 nav a {
@@ -306,7 +305,6 @@ a:hover {
   margin: 42px 0 18px;
   font-family: var(--font-mono);
   font-size: 0.70rem;
-  letter-spacing: 0.06em;
   color: var(--rp-subtle);
 }
 
@@ -357,7 +355,6 @@ a:hover {
   gap: 7px;
   font-family: var(--font-mono);
   font-size: 0.74rem;
-  letter-spacing: 0.03em;
   color: var(--rp-text);
   background: var(--surface-card);
   backdrop-filter: blur(12px) saturate(120%);
@@ -421,7 +418,6 @@ a:hover {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
   font-family: var(--font-mono);
   font-size: 0.70rem;
-  letter-spacing: 0.05em;
   color: var(--rp-text);
   min-width: 0;
 }
@@ -481,7 +477,6 @@ a:hover {
 
 .pbox-meta {
   font-size: 0.66rem;
-  letter-spacing: 0.04em;
   color: var(--rp-subtle);
   text-transform: none;
   white-space: nowrap;
@@ -862,7 +857,6 @@ a:hover {
   border: 1px solid var(--border-soft);
   background: var(--surface-card-solid);
   color: var(--rp-love);
-  letter-spacing: 0.03em;
 }
 
 /* ==========================================================================
@@ -897,6 +891,7 @@ a:hover {
 .post-list-main {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
   min-width: 0;
 }
@@ -1102,7 +1097,6 @@ th, td {
 thead th {
   font-family: var(--font-mono);
   font-size: 0.74rem;
-  letter-spacing: 0.04em;
   font-weight: 500;
   background: var(--surface-header);
   color: var(--rp-text);
@@ -1562,7 +1556,6 @@ pre a {
   appearance: none;
   font-family: var(--font-mono);
   font-size: 0.68rem;
-  letter-spacing: 0.03em;
   padding: 4px 10px;
   background: var(--surface-tint);
   color: var(--rp-subtle);
@@ -1788,7 +1781,6 @@ pre a {
   box-shadow: inset 0 1px 0 var(--glass-highlight), 2px 2px 0 var(--shadow-soft);
   font-family: var(--font-mono);
   font-size: 0.71rem;
-  letter-spacing: 0.02em;
   color: var(--rp-text);
   text-decoration: none;
   cursor: pointer;
@@ -2015,7 +2007,6 @@ pre a {
   padding: 1px 6px;
   font-family: var(--font-mono);
   font-size: 0.62rem;
-  letter-spacing: 0.03em;
   border: 1px solid var(--border-soft);
   background: var(--surface-tint);
   color: var(--rp-subtle);
@@ -2070,67 +2061,6 @@ pre a {
   }
 }
 
-/* Shared Piru Info Popover (identical to dash.nirmitjoshi.com) */
-.info-tip-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.info-tip-btn {
-  position: relative;
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  padding: 0;
-  border: 1px solid var(--border-soft);
-  background: var(--surface-tint);
-  color: var(--rp-subtle);
-  font-family: var(--font-mono);
-  font-size: 0.6rem;
-  line-height: 1;
-  cursor: pointer;
-  border-radius: 0;
-}
-
-.info-tip-btn::after {
-  content: "";
-  position: absolute;
-  inset: -15px;
-}
-
-.info-tip-btn:hover,
-.info-tip-wrap.is-open .info-tip-btn {
-  border-color: var(--border-plum);
-  color: var(--rp-text);
-  background: #fefafd;
-}
-
-.info-tip-pop {
-  display: none;
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 6px);
-  z-index: 40;
-  padding: 5px 9px;
-  background: #fefafd;
-  border: 1px solid var(--border-plum);
-  box-shadow: 2px 2px 0 var(--shadow-plum);
-  color: var(--rp-text);
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  white-space: nowrap;
-}
-
-.info-tip-wrap:hover .info-tip-pop,
-.info-tip-wrap.is-open .info-tip-pop {
-  display: block;
-}
-
 /* Apple Health-style chart headline + wrapping scrub readout (prevents mobile overflow) */
 .chart-head {
   display: flex;
@@ -2144,7 +2074,6 @@ pre a {
 .chart-head-eyebrow {
   font-family: var(--font-mono);
   font-size: 0.64rem;
-  letter-spacing: 0.04em;
   color: var(--rp-muted);
 }
 
