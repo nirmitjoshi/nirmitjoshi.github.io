@@ -167,8 +167,8 @@
       var wakeStr = formatTime12FromHM(wd.getHours(), wd.getMinutes());
       stageHtml =
         '<div style="margin-top:14px;padding-top:10px;border-top:1px dotted #dcc7da;">' +
-          '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;font-family:Geist Mono,monospace;font-size:0.66rem;color:#9a86a2;">' +
-            '<span>sleep stages</span>' +
+          '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px;font-family:Geist Mono,monospace;font-size:0.66rem;color:#9a86a2;">' +
+            '<span>sleep · <strong style="color:#32223c;font-weight:600;">' + fmtSleepHM(latest.sleepMin) + '</strong></span>' +
             '<span>deep ' + fmtSleepHM(deep) + ' · rem ' + fmtSleepHM(rem) + '</span>' +
           '</div>' +
           '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;">' +
@@ -179,15 +179,16 @@
           '</svg>' +
         '</div>';
     } else if (tot > 0) {
-      stageHtml = '<div style="margin-top:12px;">' +
+      stageHtml = '<div style="margin-top:12px;padding-top:10px;border-top:1px dotted #dcc7da;">' +
+          '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;font-family:Geist Mono,monospace;font-size:0.66rem;color:#9a86a2;">' +
+            '<span>sleep · <strong style="color:#32223c;font-weight:600;">' + fmtSleepHM(latest.sleepMin) + '</strong></span>' +
+            '<span>deep ' + fmtSleepHM(deep) + ' · rem ' + fmtSleepHM(rem) + '</span>' +
+          '</div>' +
           '<div style="display:flex;height:9px;border:1px solid #dcc7da;overflow:hidden;">' +
             '<div style="width:' + ((deep / tot) * 100).toFixed(1) + '%;background:#5c6a94;"></div>' +
             '<div style="width:' + ((rem / tot) * 100).toFixed(1) + '%;background:#7c5894;"></div>' +
             '<div style="width:' + ((light / tot) * 100).toFixed(1) + '%;background:#b45372;opacity:0.55;"></div>' +
             '<div style="width:' + ((awake / tot) * 100).toFixed(1) + '%;background:#dcc7da;"></div>' +
-          '</div>' +
-          '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:6px;font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;">' +
-            '<span>deep ' + fmtSleepHM(deep) + '</span><span>rem ' + fmtSleepHM(rem) + '</span><span>light ' + fmtSleepHM(light) + '</span>' +
           '</div>' +
         '</div>';
     }
@@ -199,14 +200,21 @@
       '</div>';
     };
 
+    var activityVal = '-';
+    if (latest.steps != null && latest.activeKcal != null) {
+      activityVal = Math.round(latest.steps).toLocaleString() + '<span style="font-size:0.7rem;font-weight:400;color:#9a86a2;"> · ' + Math.round(latest.activeKcal) + ' kcal</span>';
+    } else if (latest.steps != null) {
+      activityVal = Math.round(latest.steps).toLocaleString() + '<span style="font-size:0.7rem;font-weight:400;color:#9a86a2;"> steps</span>';
+    } else if (latest.activeKcal != null) {
+      activityVal = Math.round(latest.activeKcal) + ' kcal';
+    }
+
     body.innerHTML =
       '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">' +
         cell('recovery', latest.recovery != null ? (latest.recovery + '%') : '-', '#7c5894') +
-        cell('sleep', fmtSleepHM(latest.sleepMin), '#5c6a94') +
+        cell('activity', activityVal, '#b06722') +
         cell('hrv', latest.hrv != null ? (Math.round(latest.hrv) + ' ms') : '-', '#b45372') +
         cell('rhr', latest.rhr != null ? (Math.round(latest.rhr) + ' bpm') : '-', '#32223c') +
-        (latest.steps != null ? cell('steps', Math.round(latest.steps).toLocaleString(), '#32223c') : '') +
-        (latest.activeKcal != null ? cell('active', Math.round(latest.activeKcal) + ' kcal', '#b06722') : '') +
       '</div>' + stageHtml;
   }
 
