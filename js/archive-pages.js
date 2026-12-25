@@ -504,6 +504,16 @@
     return chartCard('hrv & rhr', days + 'd', list.length > 1 ? 'average' : 'latest', val, '', svg, 'pub-hrv-ro', leg);
   }
 
+  function sportColor(kind) {
+    var k = String(kind || '').toLowerCase();
+    if (k === 'gym') return '#7c5894';
+    if (k === 'football') return '#52807a';
+    if (k === 'running') return '#b06722';
+    if (k === 'cycling' || k === 'walking' || k === 'swimming') return '#5c6a94';
+    if (k === 'hiit') return '#b45372';
+    return '#8d6189';
+  }
+
   function buildActivityCard(rows, days) {
     var list = (rows || []).filter(function (d) { return (d.activeKcal != null && d.activeKcal > 0) || (d.workoutMin != null && d.workoutMin > 0) || (d.steps != null && d.steps > 0); });
     if (!list.length) return '';
@@ -542,8 +552,16 @@
       }
       var gymPip = '';
       if (!useWorkout && r.workoutMin != null && r.workoutMin > 0) {
-        gymPip = '<rect x="' + x.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" width="' + barW.toFixed(1) + '" height="3" fill="#7c5894"/>';
-        subParts.push('gym ' + Math.round(r.workoutMin) + 'm');
+        var wkList = Array.isArray(r.workouts) ? r.workouts : [];
+        var primaryKind = wkList.length ? (wkList[0].kind || 'gym') : 'gym';
+        gymPip = '<rect x="' + x.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" width="' + barW.toFixed(1) + '" height="3" fill="' + sportColor(primaryKind) + '"/>';
+        if (wkList.length === 1) {
+          subParts.push((wkList[0].label || wkList[0].kind || 'gym') + ' ' + Math.round(r.workoutMin) + 'm');
+        } else if (wkList.length > 1) {
+          subParts.push(wkList.map(function (w) { return (w.label || w.kind || 'workout') + ' ' + Math.round(w.durMin || 0) + 'm'; }).join(' · '));
+        } else {
+          subParts.push('workout ' + Math.round(r.workoutMin) + 'm');
+        }
       }
       return '<g class="chart-hit" data-eyebrow="' + escHtml(p[2] + '-' + p[1] + '-' + p[0]) + '" data-val="' + escHtml(valStr) + '" data-sub="' + escHtml(subParts.join(' · ')) + '" style="cursor:pointer;"><rect x="' + (padL + i * slotW).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/><rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(2, padT + plotH - y).toFixed(1) + '" fill="#b06722" fill-opacity="0.65"/>' + gymPip + lbl + '</g>';
     }).join('');
@@ -560,21 +578,23 @@
     var headSub = (useKcal || useWorkout) && avgSteps != null ? (Math.round(avgSteps).toLocaleString() + ' avg steps') : '';
     var leg = hasGymPips
       ? '<span style="font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;"><span class="tab-dot" style="background:#b06722;opacity:0.65;margin-right:4px;"></span>' + (useKcal ? 'active kcal' : 'steps') + '</span>' +
-        '<span style="font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;"><span class="tab-dot" style="background:#7c5894;margin-right:4px;"></span>gym day</span>'
+        '<span style="font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;"><span class="tab-dot" style="background:#7c5894;margin-right:4px;"></span>workout day</span>'
       : '';
     return chartCard('activity', days + 'd', list.length > 1 ? 'daily average' : 'latest', headVal, headSub, svg, 'pub-act-ro', leg);
   }
 
-  function buildGymCard(rows, days) {
+  function buildWorkoutsCard(rows, days) {
     var list = rows || [];
-    var gymDays = list.filter(function (d) { return d.workoutMin != null && d.workoutMin > 0; });
-    if (!gymDays.length) return '';
-    var maxMin = Math.max.apply(null, gymDays.map(function (d) { return d.workoutMin; }));
+    var wkDays = list.filter(function (d) { return d.workoutMin != null && d.workoutMin > 0; });
+    if (!wkDays.length) return '';
+    var maxMin = Math.max.apply(null, wkDays.map(function (d) { return d.workoutMin; }));
     var maxV = Math.max(60, Math.ceil((maxMin * 1.08) / 30) * 30);
     var W = 620, H = 136, padL = 44, padR = 12, padT = 20, padB = 24;
     var plotW = W - padL - padR, plotH = H - padT - padB;
     var slotW = plotW / Math.max(1, list.length);
     var barW = Math.max(6, Math.min(26, slotW * 0.56));
+    var sports = [];
+    var sportSeen = {};
 
     var bars = list.map(function (r, i) {
       var x = padL + i * slotW + (slotW - barW) / 2;
@@ -582,23 +602,40 @@
       var step = list.length <= 7 ? 1 : (list.length <= 14 ? 2 : (list.length <= 35 ? 6 : 15));
       var lbl = (i % step === 0 || i === list.length - 1)
         ? '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10.5">' + p[2] + '-' + p[1] + '</text>' : '';
-      var hasGym = r.workoutMin != null && r.workoutMin > 0;
+      var hasWk = r.workoutMin != null && r.workoutMin > 0;
       var bar = '';
       var valStr = 'rest';
-      if (hasGym) {
+      var subStr = '';
+      if (hasWk) {
         var mins = Math.round(r.workoutMin);
-        var y = padT + plotH - (r.workoutMin / maxV) * plotH;
-        bar = '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(2, padT + plotH - y).toFixed(1) + '" fill="#7c5894" fill-opacity="0.72"/>';
         valStr = mins + 'm';
+        var wkList = Array.isArray(r.workouts) && r.workouts.length
+          ? r.workouts
+          : [{ kind: 'gym', label: 'gym', durMin: r.workoutMin }];
+        var curH = 0;
+        bar = wkList.map(function (w) {
+          var kind = w.kind || 'gym';
+          var label = w.label || kind;
+          if (!sportSeen[kind]) { sportSeen[kind] = true; sports.push({ kind: kind, label: label }); }
+          var dMin = Number(w.durMin) || 0;
+          if (dMin <= 0) return '';
+          var y1 = padT + plotH - ((curH + dMin) / maxV) * plotH;
+          var y0 = padT + plotH - (curH / maxV) * plotH;
+          curH += dMin;
+          return '<rect x="' + x.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(2, y0 - y1).toFixed(1) + '" fill="' + sportColor(kind) + '" fill-opacity="0.76"/>';
+        }).join('');
+        subStr = wkList.length === 1
+          ? (wkList[0].label || wkList[0].kind || 'gym')
+          : wkList.map(function (w) { return (w.label || w.kind || 'workout') + ' ' + Math.round(w.durMin || 0) + 'm'; }).join(' · ');
       } else {
         bar = '<rect x="' + x.toFixed(1) + '" y="' + (padT + plotH - 2).toFixed(1) + '" width="' + barW.toFixed(1) + '" height="2" fill="#dcc7da"/>';
       }
-      return '<g class="chart-hit" data-eyebrow="' + escHtml(p[2] + '-' + p[1] + '-' + p[0]) + '" data-val="' + escHtml(valStr) + '" data-sub="" style="cursor:pointer;">' +
+      return '<g class="chart-hit" data-eyebrow="' + escHtml(p[2] + '-' + p[1] + '-' + p[0]) + '" data-val="' + escHtml(valStr) + '" data-sub="' + escHtml(subStr) + '" style="cursor:pointer;">' +
         '<rect x="' + (padL + i * slotW).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/>' +
         bar + lbl + '</g>';
     }).join('');
 
-    var svg = '<svg class="scrub-svg" data-target="pub-gym-ro" aria-label="Gym duration chart" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
+    var svg = '<svg class="scrub-svg" data-target="pub-gym-ro" aria-label="Workouts duration chart" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH / 2).toFixed(1) + '" y2="' + (padT + plotH / 2).toFixed(1) + '" stroke="#ece0eb" stroke-width="1" stroke-dasharray="3 3"/>' +
       '<text x="2" y="11" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10">min</text>' +
@@ -606,12 +643,15 @@
       '<text x="2" y="' + (padT + plotH / 2 + 3.5).toFixed(1) + '" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10">' + Math.round(maxV / 2) + '</text>' +
       bars + '</svg>';
 
-    var avgMin = avgNum(gymDays.map(function (d) { return d.workoutMin; }));
-    var totalMin = Math.round(gymDays.reduce(function (a, d) { return a + d.workoutMin; }, 0));
-    var eyebrow = list.length === 1 ? 'latest' : (gymDays.length + ' of ' + list.length + ' days');
-    var headVal = gymDays.length === 1 ? (Math.round(gymDays[0].workoutMin) + 'm') : (Math.round(avgMin) + 'm avg');
-    var headSub = gymDays.length > 1 ? (totalMin + 'm total') : '';
-    return chartCard('gym', days + 'd', eyebrow, headVal, headSub, svg, 'pub-gym-ro', '');
+    var avgMin = avgNum(wkDays.map(function (d) { return d.workoutMin; }));
+    var totalMin = Math.round(wkDays.reduce(function (a, d) { return a + d.workoutMin; }, 0));
+    var eyebrow = list.length === 1 ? 'latest' : (wkDays.length + ' of ' + list.length + ' days');
+    var headVal = wkDays.length === 1 ? (Math.round(wkDays[0].workoutMin) + 'm') : (Math.round(avgMin) + 'm avg');
+    var headSub = wkDays.length > 1 ? (totalMin + 'm total') : '';
+    var leg = sports.map(function (sp) {
+      return '<span style="font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;"><span class="tab-dot" style="background:' + sportColor(sp.kind) + ';margin-right:4px;"></span>' + escHtml(sp.label) + '</span>';
+    }).join('');
+    return chartCard('workouts', days + 'd', eyebrow, headVal, headSub, svg, 'pub-gym-ro', leg);
   }
 
   function buildHypnogramCard(latest) {
@@ -731,13 +771,13 @@
 
       var html = '';
       if (activeTab === 'all') {
-        html = buildHypnogramCard(latest) + buildSleepCard(list, days) + buildRecoveryCard(list, days) + buildHrvRhrCard(list, days) + buildActivityCard(list, days) + buildGymCard(list, days);
+        html = buildHypnogramCard(latest) + buildSleepCard(list, days) + buildRecoveryCard(list, days) + buildHrvRhrCard(list, days) + buildActivityCard(list, days) + buildWorkoutsCard(list, days);
       } else if (activeTab === 'sleep') {
         html = buildHypnogramCard(latest) + buildSleepCard(list, days);
       } else if (activeTab === 'heart') {
         html = buildRecoveryCard(list, days) + buildHrvRhrCard(list, days);
       } else if (activeTab === 'activity') {
-        html = buildActivityCard(list, days) + buildGymCard(list, days);
+        html = buildActivityCard(list, days) + buildWorkoutsCard(list, days);
       }
       mountEl.innerHTML = html || '<div class="log-empty">sleep and recovery data will appear here once synced.</div>';
       bindPubScrub(mountEl);
