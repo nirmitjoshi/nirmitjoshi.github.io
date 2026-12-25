@@ -798,7 +798,38 @@
       });
   }
 
+  function initMailChip() {
+    var link = document.getElementById('home-mail-link');
+    if (!link) return;
+    var addr = [104, 105].map(function (c) { return String.fromCharCode(c); }).join('') +
+      String.fromCharCode(64) +
+      ['nirmitjoshi', 'com'].join('.');
+    var wire = function () {
+      if (!link.dataset.wired) {
+        link.dataset.wired = '1';
+        link.href = 'mailto:' + addr;
+        link.title = addr;
+      }
+    };
+    link.addEventListener('pointerenter', wire, { once: true });
+    link.addEventListener('focus', wire, { once: true });
+    link.addEventListener('contextmenu', wire, { once: true });
+    link.addEventListener('click', function () {
+      wire();
+      var label = link.querySelector('span');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(addr).then(function () {
+          if (!label) return;
+          if (link._copyTimer) clearTimeout(link._copyTimer);
+          label.textContent = addr + ' · copied';
+          link._copyTimer = setTimeout(function () { label.textContent = 'Mail'; }, 2600);
+        }).catch(function () {});
+      }
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
+    initMailChip();
     initHomeHealth();
     initMusic();
     initIntake();

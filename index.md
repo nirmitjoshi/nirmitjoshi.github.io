@@ -21,7 +21,7 @@ permalink: /
       <span>GitHub</span>
       <svg class="arrow-icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
     </a>
-    <a class="chip-link" href="">
+    <a class="chip-link" id="home-mail-link" href="#contact" aria-label="Email">
       <span>Mail</span>
       <svg class="arrow-icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
     </a>
