@@ -519,7 +519,9 @@
     if (!list.length) return '';
     var useKcal = list.some(function (d) { return d.activeKcal != null && d.activeKcal > 0; });
     var useWorkout = !useKcal && list.some(function (d) { return d.workoutMin != null && d.workoutMin > 0; });
-    var hasGymPips = !useWorkout && list.some(function (d) { return d.workoutMin != null && d.workoutMin > 0; });
+    var hasWorkoutPips = !useWorkout && list.some(function (d) { return d.workoutMin != null && d.workoutMin > 0; });
+    var pipSports = [];
+    var pipSportSeen = {};
     var valFn = function (d) { return useKcal ? (d.activeKcal || 0) : (useWorkout ? (d.workoutMin || 0) : (d.steps || 0)); };
     var unitLbl = useKcal ? 'kcal' : (useWorkout ? 'min' : 'steps');
     var fmtAxisTick = function (n) {
@@ -550,20 +552,31 @@
       } else if (r.activeKcal != null) {
         subParts.push(Math.round(r.activeKcal) + ' kcal');
       }
-      var gymPip = '';
+      var workoutPip = '';
       if (!useWorkout && r.workoutMin != null && r.workoutMin > 0) {
         var wkList = Array.isArray(r.workouts) ? r.workouts : [];
-        var primaryKind = wkList.length ? (wkList[0].kind || 'gym') : 'gym';
-        gymPip = '<rect x="' + x.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" width="' + barW.toFixed(1) + '" height="3" fill="' + sportColor(primaryKind) + '"/>';
+        var kinds = [];
+        var kindSeen = {};
+        wkList.forEach(function (w) {
+          var wk = w.kind || 'workout';
+          var wl = w.label || wk;
+          if (!kindSeen[wk]) { kindSeen[wk] = true; kinds.push(wk); }
+          if (!pipSportSeen[wk]) { pipSportSeen[wk] = true; pipSports.push({ kind: wk, label: wl }); }
+        });
+        if (!kinds.length) kinds.push('workout');
+        var segW = barW / kinds.length;
+        workoutPip = kinds.map(function (wk, ki) {
+          return '<rect x="' + (x + ki * segW).toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" width="' + segW.toFixed(1) + '" height="3" fill="' + sportColor(wk) + '"/>';
+        }).join('');
         if (wkList.length === 1) {
-          subParts.push((wkList[0].label || wkList[0].kind || 'gym') + ' ' + Math.round(r.workoutMin) + 'm');
+          subParts.push((wkList[0].label || wkList[0].kind || 'workout') + ' ' + Math.round(r.workoutMin) + 'm');
         } else if (wkList.length > 1) {
           subParts.push(wkList.map(function (w) { return (w.label || w.kind || 'workout') + ' ' + Math.round(w.durMin || 0) + 'm'; }).join(' · '));
         } else {
           subParts.push('workout ' + Math.round(r.workoutMin) + 'm');
         }
       }
-      return '<g class="chart-hit" data-eyebrow="' + escHtml(p[2] + '-' + p[1] + '-' + p[0]) + '" data-val="' + escHtml(valStr) + '" data-sub="' + escHtml(subParts.join(' · ')) + '" style="cursor:pointer;"><rect x="' + (padL + i * slotW).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/><rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(2, padT + plotH - y).toFixed(1) + '" fill="#b06722" fill-opacity="0.65"/>' + gymPip + lbl + '</g>';
+      return '<g class="chart-hit" data-eyebrow="' + escHtml(p[2] + '-' + p[1] + '-' + p[0]) + '" data-val="' + escHtml(valStr) + '" data-sub="' + escHtml(subParts.join(' · ')) + '" style="cursor:pointer;"><rect x="' + (padL + i * slotW).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/><rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(2, padT + plotH - y).toFixed(1) + '" fill="#b06722" fill-opacity="0.65"/>' + workoutPip + lbl + '</g>';
     }).join('');
     var svg = '<svg class="scrub-svg" data-target="pub-act-ro" aria-label="Activity chart" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
@@ -576,10 +589,18 @@
     var avgSteps = avgNum(list.map(function (r) { return r.steps; }));
     var headVal = useKcal ? (Math.round(avg) + ' kcal') : (useWorkout ? (Math.round(avg) + ' min') : (Math.round(avg).toLocaleString() + ' steps'));
     var headSub = (useKcal || useWorkout) && avgSteps != null ? (Math.round(avgSteps).toLocaleString() + ' avg steps') : '';
-    var leg = hasGymPips
-      ? '<span style="font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;"><span class="tab-dot" style="background:#b06722;opacity:0.65;margin-right:4px;"></span>' + (useKcal ? 'active kcal' : 'steps') + '</span>' +
-        '<span style="font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;"><span class="tab-dot" style="background:#7c5894;margin-right:4px;"></span>workout day</span>'
-      : '';
+    var leg = '';
+    if (hasWorkoutPips) {
+      var actLegParts = ['<span style="font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;"><span class="tab-dot" style="background:#b06722;opacity:0.65;margin-right:4px;"></span>' + (useKcal ? 'active kcal' : 'steps') + '</span>'];
+      if (pipSports.length) {
+        pipSports.forEach(function (sp) {
+          actLegParts.push('<span style="font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;"><span class="tab-dot" style="background:' + sportColor(sp.kind) + ';margin-right:4px;"></span>' + escHtml(sp.label) + '</span>');
+        });
+      } else {
+        actLegParts.push('<span style="font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;"><span class="tab-dot" style="background:#8d6189;margin-right:4px;"></span>workout day</span>');
+      }
+      leg = actLegParts.join('');
+    }
     return chartCard('activity', days + 'd', list.length > 1 ? 'daily average' : 'latest', headVal, headSub, svg, 'pub-act-ro', leg);
   }
 
@@ -611,10 +632,10 @@
         valStr = mins + 'm';
         var wkList = Array.isArray(r.workouts) && r.workouts.length
           ? r.workouts
-          : [{ kind: 'gym', label: 'gym', durMin: r.workoutMin }];
+          : [{ kind: 'workout', label: 'workout', durMin: r.workoutMin }];
         var curH = 0;
         bar = wkList.map(function (w) {
-          var kind = w.kind || 'gym';
+          var kind = w.kind || 'workout';
           var label = w.label || kind;
           if (!sportSeen[kind]) { sportSeen[kind] = true; sports.push({ kind: kind, label: label }); }
           var dMin = Number(w.durMin) || 0;
@@ -625,7 +646,7 @@
           return '<rect x="' + x.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(2, y0 - y1).toFixed(1) + '" fill="' + sportColor(kind) + '" fill-opacity="0.76"/>';
         }).join('');
         subStr = wkList.length === 1
-          ? (wkList[0].label || wkList[0].kind || 'gym')
+          ? (wkList[0].label || wkList[0].kind || 'workout')
           : wkList.map(function (w) { return (w.label || w.kind || 'workout') + ' ' + Math.round(w.durMin || 0) + 'm'; }).join(' · ');
       } else {
         bar = '<rect x="' + x.toFixed(1) + '" y="' + (padT + plotH - 2).toFixed(1) + '" width="' + barW.toFixed(1) + '" height="2" fill="#dcc7da"/>';
@@ -635,7 +656,7 @@
         bar + lbl + '</g>';
     }).join('');
 
-    var svg = '<svg class="scrub-svg" data-target="pub-gym-ro" aria-label="Workouts duration chart" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
+    var svg = '<svg class="scrub-svg" data-target="pub-wk-ro" aria-label="Workouts duration chart" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH / 2).toFixed(1) + '" y2="' + (padT + plotH / 2).toFixed(1) + '" stroke="#ece0eb" stroke-width="1" stroke-dasharray="3 3"/>' +
       '<text x="2" y="11" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10">min</text>' +
@@ -651,7 +672,7 @@
     var leg = sports.map(function (sp) {
       return '<span style="font-family:Geist Mono,monospace;font-size:0.7rem;color:#756180;"><span class="tab-dot" style="background:' + sportColor(sp.kind) + ';margin-right:4px;"></span>' + escHtml(sp.label) + '</span>';
     }).join('');
-    return chartCard('workouts', days + 'd', eyebrow, headVal, headSub, svg, 'pub-gym-ro', leg);
+    return chartCard('workouts', days + 'd', eyebrow, headVal, headSub, svg, 'pub-wk-ro', leg);
   }
 
   function buildHypnogramCard(latest) {
