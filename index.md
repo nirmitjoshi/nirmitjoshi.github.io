@@ -37,11 +37,13 @@ permalink: /
 <ul class="post-list">
 {% for post in collections.posts.pages limit:3 %}
   <li>
-    <div class="post-list-main">
-      <a href="{{ post.permalink }}">{{ post.title }}</a>
-      {% if post.description %}<span class="post-desc">{{ post.description }}</span>{% endif %}
-    </div>
-    <span class="date">{{ post.published_date | date: "%d %b, %Y" }}</span>
+    <a class="post-list-link" href="{{ post.permalink }}">
+      <div class="post-list-main">
+        <span class="post-list-title">{{ post.title }}</span>
+        {% if post.description %}<span class="post-desc">{{ post.description }}</span>{% endif %}
+      </div>
+      <span class="date">{{ post.published_date | date: "%d %b, %Y" }}</span>
+    </a>
   </li>
 {% endfor %}
 </ul>
@@ -73,7 +75,7 @@ permalink: /
         </a>
       </span>
     </div>
-    <div id="home-health-body" style="padding:14px;flex:1;">
+    <div id="home-health-body" style="padding:14px;flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
       <div class="log-loading">loading sleep and recovery...</div>
     </div>
     <div class="pbox-footer">

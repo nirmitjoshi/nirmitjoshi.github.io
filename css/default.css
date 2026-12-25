@@ -418,6 +418,7 @@ a:hover {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
   font-family: var(--font-mono);
   font-size: 0.70rem;
+  line-height: 1.2;
   color: var(--rp-text);
   min-width: 0;
 }
@@ -488,11 +489,12 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 6px 12px;
+  padding: 8px 12px 7px;
   background: var(--surface-footer);
   border-top: 1px solid var(--border-hairline);
   font-family: var(--font-mono);
   font-size: 0.65rem;
+  line-height: 1;
   color: var(--rp-muted);
 }
 
@@ -503,6 +505,8 @@ a:hover {
 }
 
 .status-square {
+  position: relative;
+  top: -1px;
   width: 6px;
   height: 6px;
   background: var(--rp-love);
@@ -770,10 +774,6 @@ a:hover {
   padding: 6px 12px;
 }
 
-.intake-box .pbox-footer {
-  padding: 6px 12px;
-}
-
 .tab-dot {
   width: 6px;
   height: 6px;
@@ -870,22 +870,29 @@ a:hover {
 }
 
 .post-list li {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 13px 10px;
   margin: 0;
   border-bottom: 1px dotted var(--border-soft);
-  transition: background-color 0.14s ease;
 }
 
 .post-list li:first-child {
   border-top: 1px dotted var(--border-soft);
 }
 
-.post-list li:hover {
+.post-list-link {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 10px;
+  border-bottom: none;
+  color: var(--rp-text);
+  transition: background-color 0.14s ease;
+}
+
+.post-list-link:hover,
+.post-list-link:focus-visible {
   background: rgba(254, 250, 253, 0.72);
+  color: var(--rp-text);
 }
 
 .post-list-main {
@@ -896,15 +903,16 @@ a:hover {
   min-width: 0;
 }
 
-.post-list a {
+.post-list-title {
   font-weight: 600;
   font-size: 1.04em;
   border-bottom: 1.5px solid transparent;
   color: var(--rp-text);
+  transition: color 0.14s ease, border-color 0.14s ease;
 }
 
-.post-list a:hover {
-  background: none;
+.post-list-link:hover .post-list-title,
+.post-list-link:focus-visible .post-list-title {
   color: var(--rp-love);
   border-bottom-color: var(--rp-love);
 }
@@ -1453,7 +1461,7 @@ pre a {
     gap: 4px;
   }
 
-  .post-list li {
+  .post-list-link {
     flex-direction: column;
     gap: 4px;
     padding: 12px 6px;

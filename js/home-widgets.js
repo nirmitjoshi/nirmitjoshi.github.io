@@ -133,7 +133,7 @@
       var minT = latest.bedtimeMs || segs[0].t;
       var maxT = latest.wakeMs || Math.max.apply(null, segs.map(function (s) { return s.t + s.d * 1000; }));
       var span = Math.max(60000, maxT - minT);
-      var W = 320, H = 114, padL = 44, padR = 6, padT = 8, padB = 18;
+      var W = 320, H = 154, padL = 44, padR = 6, padT = 10, padB = 20;
       var plotW = W - padL - padR, plotH = H - padT - padB;
       var rowMeta = [
         { key: 'awake', label: 'awake', color: '#c46b78' },
@@ -141,9 +141,8 @@
         { key: 'core', label: 'core', color: '#5c6a94' },
         { key: 'deep', label: 'deep', color: '#32223c' }
       ];
-      var rowH = plotH / 4, yOfKey = {}, colOfKey = {};
-      rowMeta.forEach(function (rm, idx) { yOfKey[rm.key] = padT + idx * rowH + rowH * 0.22; colOfKey[rm.key] = rm.color; });
-      var barH = Math.max(7, rowH * 0.56);
+      var rowH = plotH / 4, barH = Math.max(9, rowH * 0.48), yOfKey = {}, colOfKey = {};
+      rowMeta.forEach(function (rm, idx) { yOfKey[rm.key] = padT + idx * rowH + (rowH - barH) / 2; colOfKey[rm.key] = rm.color; });
       var xOf = function (t) { return padL + ((t - minT) / span) * plotW; };
       var grid = rowMeta.map(function (rm, idx) {
         var cy = padT + idx * rowH + rowH / 2;
@@ -166,7 +165,7 @@
       var bedStr = formatTime12FromHM(bd.getHours(), bd.getMinutes());
       var wakeStr = formatTime12FromHM(wd.getHours(), wd.getMinutes());
       stageHtml =
-        '<div style="margin-top:14px;padding-top:10px;border-top:1px dotted #dcc7da;">' +
+        '<div style="padding-top:12px;border-top:1px dotted #dcc7da;">' +
           '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px;font-family:Geist Mono,monospace;font-size:0.66rem;color:#9a86a2;">' +
             '<span>sleep · <strong style="color:#32223c;font-weight:600;">' + fmtSleepHM(latest.sleepMin) + '</strong></span>' +
             '<span>deep ' + fmtSleepHM(deep) + ' · rem ' + fmtSleepHM(rem) + '</span>' +
@@ -179,7 +178,7 @@
           '</svg>' +
         '</div>';
     } else if (tot > 0) {
-      stageHtml = '<div style="margin-top:12px;padding-top:10px;border-top:1px dotted #dcc7da;">' +
+      stageHtml = '<div style="padding-top:12px;border-top:1px dotted #dcc7da;">' +
           '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;font-family:Geist Mono,monospace;font-size:0.66rem;color:#9a86a2;">' +
             '<span>sleep · <strong style="color:#32223c;font-weight:600;">' + fmtSleepHM(latest.sleepMin) + '</strong></span>' +
             '<span>deep ' + fmtSleepHM(deep) + ' · rem ' + fmtSleepHM(rem) + '</span>' +
@@ -193,26 +192,29 @@
         '</div>';
     }
 
-    var cell = function (lbl, val, col) {
-      return '<div style="padding:8px 10px;border:1px solid #dcc7da;background:#fefafd;">' +
-        '<div style="font-family:Geist Mono,monospace;font-size:0.66rem;color:#9a86a2;">' + lbl + '</div>' +
-        '<div style="font-family:Geist Mono,monospace;font-size:1rem;font-weight:500;color:' + (col || '#32223c') + ';margin-top:2px;">' + val + '</div>' +
+    var cell = function (lbl, val, col, subLbl) {
+      return '<div style="padding:10px 12px;border:1px solid #dcc7da;background:#fefafd;min-width:0;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-family:Geist Mono,monospace;font-size:0.66rem;color:#9a86a2;">' +
+          '<span>' + lbl + '</span>' +
+          (subLbl ? '<span style="font-size:0.62rem;white-space:nowrap;">' + subLbl + '</span>' : '') +
+        '</div>' +
+        '<div style="font-family:Geist Mono,monospace;font-size:1rem;font-weight:500;color:' + (col || '#32223c') + ';margin-top:2px;white-space:nowrap;">' + val + '</div>' +
       '</div>';
     };
 
-    var activityVal = '-';
-    if (latest.steps != null && latest.activeKcal != null) {
-      activityVal = Math.round(latest.steps).toLocaleString() + '<span style="font-size:0.7rem;font-weight:400;color:#9a86a2;"> · ' + Math.round(latest.activeKcal) + ' kcal</span>';
-    } else if (latest.steps != null) {
-      activityVal = Math.round(latest.steps).toLocaleString() + '<span style="font-size:0.7rem;font-weight:400;color:#9a86a2;"> steps</span>';
+    var actLabel = 'steps', actVal = '-', actSub = '';
+    if (latest.steps != null) {
+      actVal = Math.round(latest.steps).toLocaleString();
+      if (latest.activeKcal != null) actSub = Math.round(latest.activeKcal) + ' kcal';
     } else if (latest.activeKcal != null) {
-      activityVal = Math.round(latest.activeKcal) + ' kcal';
+      actLabel = 'active';
+      actVal = Math.round(latest.activeKcal) + ' kcal';
     }
 
     body.innerHTML =
-      '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">' +
+      '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">' +
         cell('recovery', latest.recovery != null ? (latest.recovery + '%') : '-', '#7c5894') +
-        cell('activity', activityVal, '#b06722') +
+        cell(actLabel, actVal, '#b06722', actSub) +
         cell('hrv', latest.hrv != null ? (Math.round(latest.hrv) + ' ms') : '-', '#b45372') +
         cell('rhr', latest.rhr != null ? (Math.round(latest.rhr) + ' bpm') : '-', '#32223c') +
       '</div>' + stageHtml;
