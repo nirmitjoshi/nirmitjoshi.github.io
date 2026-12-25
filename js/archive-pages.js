@@ -12,6 +12,8 @@
   var params = isLocalDev ? new URLSearchParams(window.location.search) : new URLSearchParams();
   var apiBase = (params.get('api') || '').replace(/\/+$/, '');
   var PIRU_ACTIVE_FLOOR = 0.03;
+  var IST_OFFSET_MIN = 330;
+  var IST_OFFSET_MS = IST_OFFSET_MIN * 60000;
   var scrubCleanups = [];
 
   function pad2(n) { return n < 10 ? '0' + n : '' + n; }
@@ -23,15 +25,41 @@
     return h12 + ':' + pad2(m) + ' ' + p;
   }
 
+  function istParts(raw) {
+    var ms;
+    if (raw === undefined || raw === null) {
+      ms = Date.now();
+    } else if (typeof raw === 'number') {
+      ms = raw;
+    } else {
+      ms = parseTakenMs(raw);
+    }
+    if (isNaN(ms)) return null;
+    var d = new Date(ms + IST_OFFSET_MS);
+    var y = d.getUTCFullYear(), m = d.getUTCMonth(), day = d.getUTCDate();
+    var ws = d.getUTCDay();
+    return {
+      year: y,
+      month: m,
+      day: day,
+      hours: d.getUTCHours(),
+      minutes: d.getUTCMinutes(),
+      weekdaySun0: ws,
+      ymd: y + '-' + pad2(m + 1) + '-' + pad2(day),
+      ms: ms
+    };
+  }
+
   function formatDateDMY12(raw) {
     if (!raw) return '';
-    var d = new Date(raw);
-    if (isNaN(d.getTime())) return String(raw);
-    return pad2(d.getDate()) + '-' + pad2(d.getMonth() + 1) + '-' + d.getFullYear() + ' ' + formatTime12(d.getHours(), d.getMinutes());
+    var p = istParts(raw);
+    if (!p) return String(raw);
+    return pad2(p.day) + '-' + pad2(p.month + 1) + '-' + p.year + ' ' + formatTime12(p.hours, p.minutes);
   }
 
   function toYMD(d) {
-    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+    var p = istParts(d);
+    return p ? p.ymd : '';
   }
 
   function escHtml(s) {
@@ -88,10 +116,14 @@
   }
 
   function parseTakenMs(raw) {
-    if (!raw) return NaN;
-    var s = String(raw);
-    var m = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/);
-    if (m) return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)).getTime();
+    if (raw == null || raw === '') return NaN;
+    if (typeof raw === 'number') return raw;
+    if (raw instanceof Date) return raw.getTime();
+    var s = String(raw).trim();
+    var m = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/);
+    if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) - IST_OFFSET_MS;
+    var ymdOnly = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (ymdOnly) return Date.UTC(+ymdOnly[1], +ymdOnly[2] - 1, +ymdOnly[3], 0, 0, 0) - IST_OFFSET_MS;
     return Date.parse(s);
   }
 
@@ -109,16 +141,17 @@
   }
 
   function fmtUntil(ms, nowMs) {
-    var d = new Date(ms);
-    var nowD = new Date(nowMs || Date.now());
-    if (d.getFullYear() === nowD.getFullYear() && d.getMonth() === nowD.getMonth() && d.getDate() === nowD.getDate()) {
-      return formatTime12(d.getHours(), d.getMinutes());
+    var p = istParts(ms);
+    var np = istParts(nowMs || Date.now());
+    if (!p || !np) return '';
+    if (p.ymd === np.ymd) {
+      return formatTime12(p.hours, p.minutes);
     }
-    if ((ms - nowD.getTime()) < 6 * 86400000) {
-      var wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
-      return wd + ', ' + formatTime12(d.getHours(), d.getMinutes());
+    if ((ms - np.ms) < 6 * 86400000) {
+      var wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][p.weekdaySun0];
+      return wd + ', ' + formatTime12(p.hours, p.minutes);
     }
-    return pad2(d.getDate()) + '-' + pad2(d.getMonth() + 1) + '-' + d.getFullYear();
+    return pad2(p.day) + '-' + pad2(p.month + 1) + '-' + p.year;
   }
 
   function findHitIndexAt(hitCenters, vx) {
@@ -316,12 +349,14 @@
     if (!list.length) return '';
     var W = 620, H = 152, padL = 38, padR = 12, padT = 12, padB = 24;
     var plotW = W - padL - padR, plotH = H - padT - padB;
-    var maxH = Math.max(9, Math.ceil(Math.max.apply(null, list.map(function (r) { return r.sleepMin / 60; }))));
+    var rawMaxH = Math.max.apply(null, list.map(function (r) { return r.sleepMin / 60; }));
+    var maxH = Math.max(9, Math.ceil(rawMaxH / 3) * 3);
     var slotW = plotW / list.length, barW = Math.max(6, Math.min(28, slotW * 0.58));
     var yOf = function (hrs) { return padT + plotH - (Math.min(maxH, hrs) / maxH) * plotH; };
     var targetY = yOf(7.5).toFixed(1);
 
-    var gridTicks = maxH > 9 ? [0, 3, 6, 9, maxH] : [0, 3, 6, 9];
+    var gridTicks = [];
+    for (var gh = 0; gh <= maxH; gh += 3) gridTicks.push(gh);
     var grid = gridTicks.map(function (h) {
       var y = yOf(h).toFixed(1);
       return '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y + '" y2="' + y + '" stroke="#ece0eb" stroke-width="1"/>' +
@@ -355,7 +390,7 @@
     var svg = '<svg class="scrub-svg" data-target="pub-sleep-ro" aria-label="Sleep stages chart" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
       grid +
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + targetY + '" y2="' + targetY + '" stroke="#b45372" stroke-opacity="0.55" stroke-dasharray="3 3"/>' +
-      '<text x="' + (W - padR) + '" y="' + (Number(targetY) - 4) + '" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="10">7.5h goal</text>' +
+      '<text x="' + (W - padR) + '" y="' + (Number(targetY) - 4) + '" text-anchor="end" fill="#b45372" font-family="Geist Mono, monospace" font-size="10" paint-order="stroke" stroke="#fefafd" stroke-width="3">7.5h goal</text>' +
       bars + '</svg>';
 
     var avgSleep = avgNum(list.map(function (r) { return r.sleepMin; }));
@@ -406,9 +441,9 @@
       grid + bars + '</svg>';
 
     var avgRec = avgNum(list.map(function (r) { return r.recovery; }));
-    var latest = list[list.length - 1];
-    var sub = latest.recovery >= 67 ? 'green zone (67-100%)' : (latest.recovery >= 34 ? 'yellow zone (34-66%)' : 'red zone (<34%)');
-    return chartCard('recovery', days + 'd', list.length > 1 ? 'average' : 'latest', Math.round(avgRec) + '%', sub, svg, 'pub-rec-ro', '');
+    var avgRecRounded = Math.round(avgRec);
+    var sub = avgRecRounded >= 67 ? 'green zone (67-100%)' : (avgRecRounded >= 34 ? 'yellow zone (34-66%)' : 'red zone (<34%)');
+    return chartCard('recovery', days + 'd', list.length > 1 ? 'average' : 'latest', avgRecRounded + '%', sub, svg, 'pub-rec-ro', '');
   }
 
   function buildHrvRhrCard(rows, days) {
@@ -416,7 +451,12 @@
     if (!list.length) return '';
     var W = 620, H = 144, padL = 42, padR = 42, padT = 20, padB = 24;
     var plotW = W - padL - padR, plotH = H - padT - padB;
-    var xOf = function (i) { return list.length === 1 ? (padL + plotW / 2) : (padL + (i / (list.length - 1)) * plotW); };
+    var insetX = list.length <= 2 ? 48 : 8;
+    var xOf = function (i) {
+      return list.length === 1
+        ? (padL + plotW / 2)
+        : (padL + insetX + (i / (list.length - 1)) * (plotW - 2 * insetX));
+    };
     var hv = list.map(function (r) { return r.hrv; }).filter(function (v) { return v != null; });
     var rv = list.map(function (r) { return r.rhr; }).filter(function (v) { return v != null; });
     // Offset 1-day scales so HRV and RHR dots never stack on the exact same pixel
@@ -427,15 +467,18 @@
     var yH = function (v) { return padT + plotH - ((v - hMin) / Math.max(1, hMax - hMin)) * plotH; };
     var yR = function (v) { return padT + plotH - ((v - rMin) / Math.max(1, rMax - rMin)) * plotH; };
 
-    var hPts = [], rPts = [], dots = '', hits = '', slotW = plotW / Math.max(1, list.length);
+    var hPts = [], rPts = [], dots = '', hits = '';
     list.forEach(function (r, i) {
-      var x = xOf(i).toFixed(1);
-      if (r.hrv != null) { var yh = yH(r.hrv); hPts.push(x + ',' + yh.toFixed(1)); dots += '<rect x="' + (Number(x) - 3).toFixed(1) + '" y="' + (yh - 3).toFixed(1) + '" width="6" height="6" fill="#7c5894"/>'; }
-      if (r.rhr != null) { var yr = yR(r.rhr); rPts.push(x + ',' + yr.toFixed(1)); dots += '<rect x="' + (Number(x) - 3).toFixed(1) + '" y="' + (yr - 3).toFixed(1) + '" width="6" height="6" fill="#b45372"/>'; }
+      var xn = xOf(i);
+      var x = xn.toFixed(1);
+      if (r.hrv != null) { var yh = yH(r.hrv); hPts.push(x + ',' + yh.toFixed(1)); dots += '<rect x="' + (xn - 3).toFixed(1) + '" y="' + (yh - 3).toFixed(1) + '" width="6" height="6" fill="#7c5894"/>'; }
+      if (r.rhr != null) { var yr = yR(r.rhr); rPts.push(x + ',' + yr.toFixed(1)); dots += '<rect x="' + (xn - 3).toFixed(1) + '" y="' + (yr - 3).toFixed(1) + '" width="6" height="6" fill="#b45372"/>'; }
+      var hx1 = i === 0 ? padL : ((xOf(i - 1) + xn) / 2);
+      var hx2 = i === list.length - 1 ? (W - padR) : ((xn + xOf(i + 1)) / 2);
       var p = r.date.split('-');
       var vStr = (r.hrv != null ? (Math.round(r.hrv) + ' ms') : '-') + ' · ' + (r.rhr != null ? (Math.round(r.rhr) + ' bpm') : '-');
       var sStr = r.recovery != null ? ('recovery ' + r.recovery + '%') : '';
-      hits += '<g class="chart-hit" data-x="' + x + '" data-eyebrow="' + escHtml(p[2] + '-' + p[1] + '-' + p[0]) + '" data-val="' + escHtml(vStr) + '" data-sub="' + escHtml(sStr) + '" style="cursor:pointer;"><rect x="' + (Number(x) - slotW / 2).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/></g>';
+      hits += '<g class="chart-hit" data-x="' + x + '" data-eyebrow="' + escHtml(p[2] + '-' + p[1] + '-' + p[0]) + '" data-val="' + escHtml(vStr) + '" data-sub="' + escHtml(sStr) + '" style="cursor:pointer;"><rect x="' + hx1.toFixed(1) + '" y="' + padT + '" width="' + Math.max(1, hx2 - hx1).toFixed(1) + '" height="' + plotH + '" fill="transparent"/></g>';
     });
     var lbls = list.map(function (r, i) {
       var step = list.length <= 7 ? 1 : (list.length <= 14 ? 2 : (list.length <= 35 ? 6 : 15));
@@ -475,7 +518,12 @@
     };
     var W = 620, H = 136, padL = 48, padR = 12, padT = 20, padB = 24;
     var plotW = W - padL - padR, plotH = H - padT - padB;
-    var maxV = Math.max(useKcal ? 500 : (useWorkout ? 45 : 5000), Math.max.apply(null, list.map(valFn)));
+    var rawMax = Math.max.apply(null, list.map(valFn));
+    var maxV = useKcal
+      ? Math.max(500, Math.ceil((rawMax * 1.15) / 100) * 100)
+      : (useWorkout
+          ? Math.max(60, Math.ceil((rawMax * 1.15) / 30) * 30)
+          : Math.max(5000, Math.ceil((rawMax * 1.15) / 1000) * 1000));
     var slotW = plotW / list.length, barW = Math.max(6, Math.min(26, slotW * 0.56));
     var bars = list.map(function (r, i) {
       var v = valFn(r);
@@ -494,8 +542,7 @@
       }
       var gymPip = '';
       if (!useWorkout && r.workoutMin != null && r.workoutMin > 0) {
-        var pipY = Math.max(padT, y - 8);
-        gymPip = '<rect x="' + (x + barW / 2 - 2.5).toFixed(1) + '" y="' + pipY.toFixed(1) + '" width="5" height="5" fill="#7c5894"/>';
+        gymPip = '<rect x="' + x.toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" width="' + barW.toFixed(1) + '" height="3" fill="#7c5894"/>';
         subParts.push('gym ' + Math.round(r.workoutMin) + 'm');
       }
       return '<g class="chart-hit" data-eyebrow="' + escHtml(p[2] + '-' + p[1] + '-' + p[0]) + '" data-val="' + escHtml(valStr) + '" data-sub="' + escHtml(subParts.join(' · ')) + '" style="cursor:pointer;"><rect x="' + (padL + i * slotW).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent"/><rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(2, padT + plotH - y).toFixed(1) + '" fill="#b06722" fill-opacity="0.65"/>' + gymPip + lbl + '</g>';
@@ -523,7 +570,7 @@
     var gymDays = list.filter(function (d) { return d.workoutMin != null && d.workoutMin > 0; });
     if (!gymDays.length) return '';
     var maxMin = Math.max.apply(null, gymDays.map(function (d) { return d.workoutMin; }));
-    var maxV = Math.max(60, Math.ceil(maxMin / 15) * 15);
+    var maxV = Math.max(60, Math.ceil((maxMin * 1.08) / 30) * 30);
     var W = 620, H = 136, padL = 44, padR = 12, padT = 20, padB = 24;
     var plotW = W - padL - padR, plotH = H - padT - padB;
     var slotW = plotW / Math.max(1, list.length);
@@ -614,29 +661,33 @@
           connectors += '<line x1="' + cx + '" x2="' + cx + '" y1="' + (Math.min(py, y) + barH / 2).toFixed(1) + '" y2="' + (Math.max(py, y) + barH / 2).toFixed(1) + '" stroke="#cbb5cb" stroke-width="1" opacity="0.75"/>';
         }
       }
-      var dStart = new Date(s.t);
-      var dEnd = new Date(s.t + s.d * 1000);
+      var dStart = istParts(s.t);
+      var dEnd = istParts(s.t + s.d * 1000);
       var durM = Math.max(1, Math.round(s.d / 60));
-      var winStr = formatTime12(dStart.getHours(), dStart.getMinutes()) + ' - ' + formatTime12(dEnd.getHours(), dEnd.getMinutes());
-      return '<g class="chart-hit" data-eyebrow="' + escHtml(s.s) + '" data-val="' + escHtml(fmtSleepHM(durM)) + '" data-sub="' + escHtml(winStr) + '" style="cursor:pointer;">' +
+      var winStr = formatTime12(dStart.hours, dStart.minutes) + ' - ' + formatTime12(dEnd.hours, dEnd.minutes);
+      var cxMid = ((x1 + x2) / 2).toFixed(1);
+      return '<g class="chart-hit" data-x="' + cxMid + '" data-eyebrow="' + escHtml(s.s) + '" data-val="' + escHtml(fmtSleepHM(durM)) + '" data-sub="' + escHtml(winStr) + '" style="cursor:pointer;">' +
+        '<rect x="' + x1.toFixed(1) + '" y="' + padT + '" width="' + Math.max(1, x2 - x1).toFixed(1) + '" height="' + plotH + '" fill="transparent"/>' +
         '<rect x="' + x1.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(2, x2 - x1).toFixed(1) + '" height="' + barH.toFixed(1) + '" fill="' + col + '" fill-opacity="0.88"/>' +
       '</g>';
     }).join('');
 
-    var bd = new Date(minT), wd = new Date(maxT);
-    var bedStr = formatTime12(bd.getHours(), bd.getMinutes());
-    var wakeStr = formatTime12(wd.getHours(), wd.getMinutes());
+    var bd = istParts(minT), wd = istParts(maxT);
+    var bedStr = formatTime12(bd.hours, bd.minutes);
+    var wakeStr = formatTime12(wd.hours, wd.minutes);
     var axis =
       '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + plotH) + '" y2="' + (padT + plotH) + '" stroke="#dcc7da" stroke-width="1"/>' +
       '<text x="' + padL + '" y="' + (H - 5) + '" text-anchor="start" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10.5">' + escHtml(bedStr) + '</text>' +
       '<text x="' + (W - padR) + '" y="' + (H - 5) + '" text-anchor="end" fill="#9a86a2" font-family="Geist Mono, monospace" font-size="10.5">' + escHtml(wakeStr) + '</text>';
 
     var svg = '<svg class="scrub-svg" data-target="pub-hypno-ro" aria-label="Last night sleep stages hypnogram" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;touch-action:pan-y;">' +
-      grid + connectors + blocks + axis + '</svg>';
+      grid + connectors +
+      '<line class="scrub-cursor" x1="0" x2="0" y1="' + padT + '" y2="' + (padT + plotH) + '" stroke="#9c7598" stroke-width="1" stroke-dasharray="2 2" style="display:none;"/>' +
+      blocks + axis + '</svg>';
 
     return chartCard(
       'last night · sleep stages',
-      latest.date.split('-').reverse().join('-'),
+      latest.date.split('-').reverse().join('-') + ' · ist',
       'time asleep',
       fmtSleepHM(latest.sleepMin),
       'bedtime ' + bedStr + ' · wake ' + wakeStr,
@@ -675,7 +726,7 @@
 
       var metaEl = document.getElementById('public-health-meta');
       if (metaEl) {
-        metaEl.textContent = 'whoop 4.0 · ' + syncLabel;
+        metaEl.textContent = 'whoop 4.0 · ' + syncLabel + (data && data.lastSyncedAt ? ' ist' : '');
       }
 
       var html = '';

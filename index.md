@@ -83,7 +83,7 @@ permalink: /
         <span class="status-square" aria-hidden="true"></span>
         <span id="home-health-date">latest</span>
       </span>
-      <span id="home-health-sub">whoop 4.0</span>
+      <span id="home-health-sub">whoop 4.0 · ist</span>
     </div>
   </div>
   <div class="bento-side">

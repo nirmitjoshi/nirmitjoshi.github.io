@@ -13,15 +13,45 @@
 
   // Only allow URL query API overrides during local preview (never in production)
   var apiBase = (params.get('api') || '').replace(/\/+$/, '');
-  var tzOffsetMin = -new Date().getTimezoneOffset();
+  var IST_OFFSET_MIN = 330;
+  var IST_OFFSET_MS = IST_OFFSET_MIN * 60000;
+  var tzOffsetMin = IST_OFFSET_MIN;
 
   var CONFIG = {
     apiBase: apiBase,
     healthApiUrl: params.get('health_api') || (apiBase ? apiBase + '/public/health?days=7' : '/api/public/health?days=7'),
-    intakeApiUrl: params.get('intake_api') || (apiBase ? apiBase + '/public/intakes?tz=' + tzOffsetMin : ''),
+    intakeApiUrl: params.get('intake_api') || (apiBase ? apiBase + '/public/intakes' : ''),
     musicApiUrl: params.get('music_api') || (apiBase ? apiBase + '/public/music' : ''),
     musicPollMs: 30000
   };
+
+  function istParts(raw) {
+    var ms;
+    if (raw === undefined || raw === null) {
+      ms = Date.now();
+    } else if (typeof raw === 'number') {
+      ms = raw;
+    } else {
+      var s = String(raw).trim();
+      var naive = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/);
+      ms = naive
+        ? (Date.UTC(+naive[1], +naive[2] - 1, +naive[3], +naive[4], +naive[5], +(naive[6] || 0)) - IST_OFFSET_MS)
+        : Date.parse(s);
+    }
+    if (isNaN(ms)) return null;
+    var d = new Date(ms + IST_OFFSET_MS);
+    var y = d.getUTCFullYear(), m = d.getUTCMonth(), day = d.getUTCDate();
+    return {
+      year: y,
+      month: m,
+      day: day,
+      hours: d.getUTCHours(),
+      minutes: d.getUTCMinutes(),
+      weekdayMon0: (d.getUTCDay() + 6) % 7,
+      ymd: y + '-' + pad2(m + 1) + '-' + pad2(day),
+      ms: ms
+    };
+  }
 
   function safeHttpsUrl(raw, fallback) {
     var s = String(raw || '').trim();
@@ -68,11 +98,11 @@
 
   function formatDateDMY(raw) {
     if (!raw) return '';
-    var d = new Date(raw);
-    if (isNaN(d.getTime())) return String(raw);
+    var p = istParts(raw);
+    if (!p) return String(raw);
     return (
-      pad2(d.getDate()) + '-' + pad2(d.getMonth() + 1) + '-' + d.getFullYear() +
-      ' ' + formatTime12FromHM(d.getHours(), d.getMinutes())
+      pad2(p.day) + '-' + pad2(p.month + 1) + '-' + p.year +
+      ' ' + formatTime12FromHM(p.hours, p.minutes)
     );
   }
 
@@ -161,9 +191,9 @@
         }
         return '<rect x="' + x1.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(1.5, x2 - x1).toFixed(1) + '" height="' + barH.toFixed(1) + '" fill="' + col + '" fill-opacity="0.88"/>';
       }).join('');
-      var bd = new Date(minT), wd = new Date(maxT);
-      var bedStr = formatTime12FromHM(bd.getHours(), bd.getMinutes());
-      var wakeStr = formatTime12FromHM(wd.getHours(), wd.getMinutes());
+      var bd = istParts(minT), wd = istParts(maxT);
+      var bedStr = formatTime12FromHM(bd.hours, bd.minutes);
+      var wakeStr = formatTime12FromHM(wd.hours, wd.minutes);
       stageHtml =
         '<div style="padding-top:12px;border-top:1px dotted #dcc7da;">' +
           '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px;font-family:Geist Mono,monospace;font-size:0.66rem;color:#9a86a2;">' +
@@ -389,7 +419,7 @@
     var svgNS = 'http://www.w3.org/2000/svg';
     var todayIdx = (dataset && typeof dataset.todayWeekdayIndex === 'number')
       ? dataset.todayWeekdayIndex
-      : ((new Date().getDay() + 6) % 7);
+      : istParts().weekdayMon0;
 
     var activeCurves = [];
     var activeBars = [];
@@ -478,9 +508,12 @@
     var earliestDose = allTodayDoses.reduce(function (minD, d) {
       return d.hour < minD.hour ? d : minD;
     }, allTodayDoses[0]);
+    var latestDose = allTodayDoses.reduce(function (maxD, d) {
+      return d.hour > maxD.hour ? d : maxD;
+    }, allTodayDoses[0]);
 
     var startHour = earliestDose.hour;
-    var spanHours = 14;
+    var spanHours = Math.max(14, Math.min(24 - startHour, Math.ceil(latestDose.hour - startHour + 2)));
     var endHour = startHour + spanHours;
     var steps = 240;
 
@@ -503,8 +536,8 @@
     });
 
     var selectedId = allSeries[0].id;
-    var nowDate = new Date();
-    var currentHour = nowDate.getHours() + nowDate.getMinutes() / 60;
+    var nowP = istParts();
+    var currentHour = nowP.hours + nowP.minutes / 60;
     var clampedNow = Math.max(startHour, Math.min(endHour, currentHour));
     var inspectedHour = clampedNow;
 
@@ -784,7 +817,7 @@
   }
 
   function initIntake() {
-    var url = CONFIG.intakeApiUrl || '/api/public/intakes?tz=' + tzOffsetMin;
+    var url = CONFIG.intakeApiUrl || '/api/public/intakes';
     fetch(url, { headers: { Accept: 'application/json' } })
       .then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
