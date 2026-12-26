@@ -12,4 +12,4 @@ Over the last year I spent a lot of time working on lossless model weight compre
 
 I use [Dux Linux](https://duxlabs.dev/) with [Niri](https://niri-wm.github.io/niri/index.html) as my daily driver and an iPad for reading and notes. I listen to a lot of music ([Last.fm](https://last.fm/user/nirmitjoshi)), watch anime, and read. A lot of how I think was shaped by Richard Feynman, George Hotz, anime, music, and a few people on X.
 
-You can read my posts and logs on the [home page](/), or [DM me on X](https://x.com/nirmitjoshi_) if you want to talk.
+You can read my posts on the [home page](/), or [DM me on X](https://x.com/nirmitjoshi_) if you want to talk.

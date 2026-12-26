@@ -17,6 +17,10 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Cache Cargo & Cobalt binary
         uses: actions/cache@v4
         with:
@@ -25,11 +29,21 @@ jobs:
             ~/.cargo/registry
           key: cobalt-${{ runner.os }}-v1
 
-      - name: Install Cobalt
-        run: which cobalt || cargo install cobalt-bin --locked
+      - name: Install Cobalt & esbuild
+        run: |
+          which cobalt || cargo install cobalt-bin --locked
+          npm install -g esbuild
 
-      - name: Build Cobalt Blog
-        run: cobalt build && cp _headers _site/_headers
+      - name: Check Blog Sources
+        run: python3 scripts/site.py check --repo blog
+
+      - name: Build Cobalt Blog & Hashed Assets
+        run: |
+          cobalt build
+          python3 scripts/site.py build blog --out _site
+
+      - name: Verify Built Output
+        run: python3 scripts/site.py check --repo blog --dist _site
 
       - name: Deploy _site to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3

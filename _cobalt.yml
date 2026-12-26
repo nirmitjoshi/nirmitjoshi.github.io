@@ -1,6 +1,6 @@
 source: "."
 destination: _site
-ignore: [help, scripts, worker]
+ignore: ["src/*", "scripts/*", "help", "worker", ".wrangler", "_redirects"]
 template_extensions:
   - md
   - liquid

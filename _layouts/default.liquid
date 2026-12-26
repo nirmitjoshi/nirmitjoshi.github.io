@@ -1,102 +1,102 @@
 <!doctype html>
 <html lang="en">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="theme-color" content="#faf4f8">
-        <title>{{ page.title }} - {{ site.title }}</title>
-        <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png">
-        <link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/favicon-32x32.png">
-        <link rel="icon" type="image/png" sizes="16x16" href="/assets/icons/favicon-16x16.png">
-        <link rel="manifest" href="/assets/icons/site.webmanifest">
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;1,300;1,400&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Geist+Mono:wght@400;500&display=swap">
-        <link rel="stylesheet" href="/css/default.css?v=25" />
-        <meta name="description" content="{{ page.description }}">
-        <meta property="og:title" content="{{ page.title }}">
-        <meta property="og:description" content="{{ page.description }}">
-        <meta property="og:type" content="{% if page.collection == "posts" %}article{% else %}website{% endif %}">
-        <meta property="og:site_name" content="{{ site.title }}">
-        {% assign permalink_first = page.permalink | slice: 0, 1 %}
-        <meta property="og:url" content="{% if page.permalink == "/" %}{{ site.base_url }}/{% elsif permalink_first == "/" %}{{ site.base_url }}{{ page.permalink }}{% else %}{{ site.base_url }}/{{ page.permalink }}{% endif %}">
-        {% if page.data.image %}
-        <meta property="og:image" content="{{ site.base_url }}{{ page.data.image }}">
-        {% endif %}
-        <meta name="twitter:card" content="{% if page.data.image %}summary_large_image{% else %}summary{% endif %}">
-        <meta name="twitter:title" content="{{ page.title }}">
-        <meta name="twitter:description" content="{{ page.description }}">
-        {% if page.data.image %}
-        <meta name="twitter:image" content="{{ site.base_url }}{{ page.data.image }}">
-        {% endif %}
-    </head>
-    <body class="{% if page.permalink == "/" or page.permalink == "" or page.permalink == "index.html" or page.permalink == "/index.html" %}page-home{% elsif page.collection == "posts" %}page-post{% else %}page-default{% endif %}">
-        <div class="site-shell">
-            <header class="site-header">
-                <div class="header-top">
-                    <div class="logo">
-                        <a href="/">
-                            <span class="logo-text">{{ site.title }}</span>
-                        </a>
-                    </div>
-                    <nav aria-label="Primary">
-                        <a href="/" {% if page.permalink == "/" or page.permalink == "" or page.permalink == "index.html" or page.permalink == "/index.html" %}class="active"{% endif %}>home</a>
-                        <a href="/posts.html" {% if page.permalink contains "posts.html" or page.collection == "posts" %}class="active"{% endif %}>posts</a>
-                        <a href="/library.html" {% if page.permalink contains "library.html" %}class="active"{% endif %}>library</a>
-                        <a href="/about.html" {% if page.permalink contains "about.html" %}class="active"{% endif %}>about</a>
-                    </nav>
-                </div>
-            </header>
-
-            <main role="main">
-                {% if page.collection == "posts" %}
-                <article>
-                    <header class="article-header">
-                        <h1>{{ page.title }}</h1>
-                        <div class="article-meta">
-                            <span class="meta-pip" aria-hidden="true"></span>
-                            {% if page.published_date %}
-                            <time>{{ page.published_date | date: "%d %b, %Y" }}</time>
-                            {% else %}
-                            <time>undated</time>
-                            {% endif %}
-                            {% if page.description %}
-                            <span class="meta-sep">·</span>
-                            <span class="meta-desc">{{ page.description }}</span>
-                            {% endif %}
-                        </div>
-                    </header>
-                    <section class="article-body">
-                        {{ page.content }}
-                    </section>
-                </article>
-                {% else %}
-                {{ page.content }}
-                {% endif %}
-            </main>
-
-            <footer class="site-footer">
-                <div class="footer-left">
-                    <span class="footer-pip" aria-hidden="true"></span>
-                    <span>built with <a href="https://cobalt-org.github.io/" target="_blank" rel="noopener noreferrer">cobalt</a></span>
-                </div>
-                <div class="footer-right">
-                    <span>nirmit joshi</span>
-                </div>
-            </footer>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#faf4f8">
+    <title>{{ page.title }} - {{ site.title }}</title>
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/assets/icons/favicon-16x16.png">
+    <link rel="manifest" href="/assets/icons/site.webmanifest">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;1,300;1,400&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Geist+Mono:wght@400;500&display=swap">
+    <link rel="stylesheet" href="/css/site.css">
+    <meta name="description" content="{{ page.description }}">
+    <meta property="og:title" content="{{ page.title }}">
+    <meta property="og:description" content="{{ page.description }}">
+    <meta property="og:type" content="{% if page.collection == "posts" %}article{% else %}website{% endif %}">
+    <meta property="og:site_name" content="{{ site.title }}">
+    {% assign permalink_first = page.permalink | slice: 0, 1 %}
+    <meta property="og:url" content="{% if page.permalink == "/" %}{{ site.base_url }}/{% elsif permalink_first == "/" %}{{ site.base_url }}{{ page.permalink }}{% else %}{{ site.base_url }}/{{ page.permalink }}{% endif %}">
+    {% if page.data.image %}
+    <meta property="og:image" content="{{ site.base_url }}{{ page.data.image }}">
+    {% endif %}
+    <meta name="twitter:card" content="{% if page.data.image %}summary_large_image{% else %}summary{% endif %}">
+    <meta name="twitter:title" content="{{ page.title }}">
+    <meta name="twitter:description" content="{{ page.description }}">
+    {% if page.data.image %}
+    <meta name="twitter:image" content="{{ site.base_url }}{{ page.data.image }}">
+    {% endif %}
+  </head>
+  <body class="{% if page.permalink == "/" or page.permalink == "" or page.permalink == "index.html" or page.permalink == "/index.html" %}page-home{% elsif page.collection == "posts" %}page-post{% else %}page-default{% endif %}">
+    <div class="site-shell">
+      <header class="site-header">
+        <div class="header-top">
+          <div class="logo">
+            <a href="/">
+              <span class="logo-text">{{ site.title }}</span>
+            </a>
+          </div>
+          <nav aria-label="Primary">
+            <a href="/" {% if page.permalink == "/" or page.permalink == "" or page.permalink == "index.html" or page.permalink == "/index.html" %}class="active"{% endif %}>home</a>
+            <a href="/posts.html" {% if page.permalink contains "posts.html" or page.collection == "posts" %}class="active"{% endif %}>posts</a>
+            <a href="/library.html" {% if page.permalink contains "library.html" %}class="active"{% endif %}>library</a>
+            <a href="/health.html" {% if page.permalink contains "health.html" %}class="active"{% endif %}>health</a>
+            <a href="/about.html" {% if page.permalink contains "about.html" %}class="active"{% endif %}>about</a>
+          </nav>
         </div>
+      </header>
+
+      <main role="main">
         {% if page.collection == "posts" %}
-        <script defer src="/js/highlight.min.js"></script>
-        <script defer src="/js/code-copy.js?v=2"></script>
+        <article>
+          <header class="article-header">
+            <h1>{{ page.title }}</h1>
+            <div class="article-meta">
+              {% if page.published_date %}
+              <time>{{ page.published_date | date: "%d %b, %Y" }}</time>
+              {% else %}
+              <time>undated</time>
+              {% endif %}
+              {% if page.description %}
+              <span class="meta-sep">·</span>
+              <span class="meta-desc">{{ page.description }}</span>
+              {% endif %}
+            </div>
+          </header>
+          <section class="article-body">
+            {{ page.content }}
+          </section>
+        </article>
+        {% else %}
+        {{ page.content }}
         {% endif %}
-        {% if page.permalink == "/" or page.permalink == "" or page.permalink == "index.html" or page.permalink == "/index.html" %}
-        <script defer src="/js/home-widgets.js?v=19"></script>
-        {% endif %}
-        {% if page.permalink contains "meds.html" or page.permalink contains "health.html" %}
-        <script defer src="/js/archive-pages.js?v=26"></script>
-        {% endif %}
-        {% if page.permalink contains "library.html" %}
-        <script defer src="/js/resources-page.js?v=18"></script>
-        {% endif %}
-    </body>
+      </main>
+
+      <footer class="site-footer">
+        <div class="footer-left">
+          <span class="footer-pip" aria-hidden="true"></span>
+          <span>built with <a href="https://cobalt-org.github.io/" target="_blank" rel="noopener noreferrer">cobalt</a></span>
+        </div>
+        <div class="footer-right">
+          <span>nirmit joshi</span>
+        </div>
+      </footer>
+    </div>
+    {% if page.collection == "posts" %}
+    <script defer src="/js/highlight.min.js"></script>
+    <script defer src="/js/code-copy.js"></script>
+    {% endif %}
+    {% if page.permalink == "/" or page.permalink == "" or page.permalink == "index.html" or page.permalink == "/index.html" %}
+    <script defer src="/js/home.js"></script>
+    {% endif %}
+    {% if page.permalink contains "health.html" %}
+    <script defer src="/js/health.js"></script>
+    {% endif %}
+    {% if page.permalink contains "library.html" %}
+    <script defer src="/js/library.js"></script>
+    {% endif %}
+  </body>
 </html>

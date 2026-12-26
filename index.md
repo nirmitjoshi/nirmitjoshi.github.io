@@ -14,17 +14,17 @@ permalink: /
   <p>I am Nirmit. I use this website to put down my thoughts on math, programming, low-level systems, and other things that interest me. You can read more about me <a href="/about.html">here</a>, or check my <a href="/health.html">health page</a>.</p>
   <div class="home-links">
     <a class="chip-link" href="https://x.com/nirmitjoshi_" target="_blank" rel="noopener noreferrer">
-      <span>X / Twitter</span>
-      <svg class="arrow-icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
+      <span>x / twitter</span>
+      <svg class="ico ico--arrow" width="10" height="10" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><polygon points="9,5 9,8 21.88,8 5.44,24.44 7.56,26.56 24,10.12 24,23 27,23 27,5"/></svg>
     </a>
     <a class="chip-link" href="https://github.com/nirmitjoshi" target="_blank" rel="noopener noreferrer">
-      <span>GitHub</span>
-      <svg class="arrow-icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
+      <span>github</span>
+      <svg class="ico ico--arrow" width="10" height="10" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><polygon points="9,5 9,8 21.88,8 5.44,24.44 7.56,26.56 24,10.12 24,23 27,23 27,5"/></svg>
     </a>
-    <a class="chip-link" id="home-mail-link" href="#contact" aria-label="Email">
-      <span>Mail</span>
-      <svg class="arrow-icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
-    </a>
+    <button type="button" class="chip-link" id="home-mail-link" aria-label="Copy email address">
+      <span>mail</span>
+      <svg class="ico ico--arrow" width="11" height="11" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M28 10v18H10V10h18m0-2H10a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2Z"/><path d="M4 18H2V4a2 2 0 0 1 2-2h14v2H4Z"/></svg>
+    </button>
   </div>
 </section>
 
@@ -51,7 +51,7 @@ permalink: /
 <p class="posts-more">
   <a class="inline-arrow-link" href="/posts.html">
     <span>see more</span>
-    <svg class="arrow-icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M1.5 6H10M6.5 2.5L10 6L6.5 9.5"/></svg>
+    <svg class="ico ico--arrow" width="10" height="10" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><polygon points="18,5 15.88,7.12 23.26,14.5 4,14.5 4,17.5 23.26,17.5 15.88,24.88 18,27 29,16"/></svg>
   </a>
 </p>
 
@@ -62,41 +62,41 @@ permalink: /
 </div>
 
 <section class="bento-grid" aria-label="Live overview">
-  <div class="pbox pbox--window" style="display:flex;flex-direction:column;">
+  <div class="pbox pbox--window bento-health-card">
     <div class="pbox-header">
       <span class="pbox-title">
         <span class="pbox-pip" aria-hidden="true"></span>
-        <span>body &amp; sleep</span>
+        <span>health</span>
       </span>
       <span class="pbox-actions">
-        <a class="music-ext-link" href="/health.html">
-          <span>health</span>
-          <svg class="arrow-icon arrow-icon--sm" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
+        <a class="inline-ext-link" href="/health.html">
+          <span>all</span>
+          <svg class="ico ico--arrow" width="10" height="10" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><polygon points="9,5 9,8 21.88,8 5.44,24.44 7.56,26.56 24,10.12 24,23 27,23 27,5"/></svg>
         </a>
       </span>
     </div>
-    <div id="home-health-body" style="padding:14px;flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
-      <div class="log-loading">loading sleep and recovery...</div>
+    <div id="home-health-body" class="bento-health-body">
+      <div class="state-loading">loading sleep and recovery...</div>
     </div>
     <div class="pbox-footer">
       <span class="pbox-footer-left">
         <span class="status-square" aria-hidden="true"></span>
         <span id="home-health-date">latest</span>
       </span>
-      <span id="home-health-sub">whoop 4.0 · ist</span>
+      <span id="home-health-sub">sleep &amp; recovery</span>
     </div>
   </div>
   <div class="bento-side">
-    <div class="pbox pbox--blush music-box">
+    <div class="pbox pbox--blush">
       <div class="pbox-header">
         <span class="pbox-title">
-          <span class="pbox-pip pbox-pip--plus" aria-hidden="true">+</span>
+          <span class="pbox-pip pbox-pip--iris" aria-hidden="true"></span>
           <span>listening</span>
         </span>
         <span class="pbox-actions">
-          <a class="music-ext-link" id="music-profile-link" href="https://last.fm/user/nirmitjoshi" target="_blank" rel="noopener noreferrer">
+          <a class="inline-ext-link" id="music-profile-link" href="https://www.last.fm/user/nirmitjoshi" target="_blank" rel="noopener noreferrer">
             <span>last.fm</span>
-            <svg class="arrow-icon arrow-icon--sm" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
+            <svg class="ico ico--arrow" width="10" height="10" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><polygon points="9,5 9,8 21.88,8 5.44,24.44 7.56,26.56 24,10.12 24,23 27,23 27,5"/></svg>
           </a>
         </span>
       </div>
@@ -122,26 +122,29 @@ permalink: /
         </div>
       </div>
     </div>
-    <div class="pbox pbox--telemetry intake-box">
+    <div class="pbox">
       <div class="pbox-header">
         <span class="pbox-title">
-          <span class="pbox-pip pbox-pip--square" aria-hidden="true"></span>
+          <span class="pbox-pip pbox-pip--sage" aria-hidden="true"></span>
           <span id="intake-heading">intake · today</span>
         </span>
         <span class="pbox-actions">
-          <a class="music-ext-link" href="/health.html">
+          <a class="inline-ext-link" href="/health.html">
             <span>health</span>
-            <svg class="arrow-icon arrow-icon--sm" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/></svg>
+            <svg class="ico ico--arrow" width="10" height="10" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><polygon points="9,5 9,8 21.88,8 5.44,24.44 7.56,26.56 24,10.12 24,23 27,23 27,5"/></svg>
           </a>
         </span>
       </div>
-      <div class="intake-body">
-        <div class="intake-chart-wrap" id="intake-chart"></div>
-        <div class="intake-legend" id="intake-legend"></div>
-        <div class="intake-readout" id="intake-readout">
-          <span>inspect timeline</span>
-          <span>-</span>
+      <div class="chart-card-body intake-body" id="intake-body">
+        <div class="chart-head" id="intake-head" aria-live="polite" data-def-eyebrow="now" data-def-val="-" data-def-sub="">
+          <span class="chart-head-main">
+            <span class="chart-head-val">-</span>
+            <span class="chart-head-eyebrow">now</span>
+          </span>
+          <span class="chart-head-sub"></span>
         </div>
+        <div id="intake-chart"></div>
+        <div class="chart-legend" id="intake-legend"></div>
       </div>
       <div class="pbox-footer">
         <span class="pbox-footer-left">

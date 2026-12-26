@@ -1,0 +1,123 @@
+/* ==========================================================================
+   01-tokens.css - Unified Apple HIG x Boxy Tinted Liquid Glass Tokens
+   Shared byte-for-byte between dash.nirmitjoshi.com and nirmitjoshi.com.
+   WCAG 2.1 AA/AAA calibrated for all text tokens; airy pastel Rose Pine fills.
+   ========================================================================== */
+
+:root {
+  /* Fonts */
+  --font-serif: 'EB Garamond', Georgia, 'Times New Roman', serif;
+  --font-italic: 'Cormorant Garamond', 'EB Garamond', Georgia, serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  /* 7-role strictly monotonic editorial typographic ramp */
+  --type-display: 2rem;
+  --type-title: 1.375rem;
+  --type-section: 1.1875rem;
+  --type-prose: 1.09375rem;
+  --type-body: 1rem;
+  --type-ui: 0.78rem;
+  --type-caption: 0.7rem;
+
+  /* Boxy Tinted Liquid Glass & stationery surfaces (22-30% transparency) */
+  --surface-canvas: #faf4f8;
+  --surface-card-solid: #fefafd;
+  --glass-card: rgba(254, 250, 253, 0.80);
+  --glass-post-surface: rgba(254, 250, 253, 0.84);
+  --glass-tint: rgba(244, 230, 243, 0.66);
+  --glass-plot: rgba(252, 244, 251, 0.70);
+  --glass-blush: rgba(246, 226, 244, 0.74);
+  --glass-header: rgba(242, 224, 241, 0.76);
+  --glass-footer: rgba(244, 228, 243, 0.70);
+  --glass-elevated: rgba(254, 250, 253, 0.74);
+  --glass-scrim: rgba(47, 31, 56, 0.14);
+  --glass-blur-l1: blur(14px) saturate(160%);
+  --glass-blur-l2: blur(24px) saturate(180%);
+  --glass-spec: rgba(255, 255, 255, 0.88);
+  --glass-spec-soft: rgba(255, 255, 255, 0.76);
+  --glass-rim: inset 1px 1px 0 rgba(255, 255, 255, 0.88), inset -1px -1px 0 rgba(143, 103, 139, 0.16);
+  --glass-rim-soft: inset 1px 1px 0 rgba(255, 255, 255, 0.78), inset -1px -1px 0 rgba(143, 103, 139, 0.12);
+
+  /* Ink tokens (all >= 4.5:1 AA on worst frosted surface; primary & secondary AAA) */
+  --ink-primary: #2f1f38;
+  --ink-secondary: #513e5c;
+  --ink-tertiary: #675372;
+  --ink-inverse: #fefafd;
+
+  /* Calibrated semantic ink/UI accents (all >= 4.56:1 AA on text) */
+  --accent-love: #a43f60;
+  --accent-love-hi: #862f4b;
+  --accent-danger: #9e2d45;
+  --accent-iris: #6b4984;
+  --accent-slate: #4c5a84;
+  --accent-amber: #945318;
+  --accent-sage: #3c6d66;
+  --accent-awake: #b04c5c;
+  --accent-warm: #8f4e40;
+  --accent-berry: #8e3c68;
+
+  /* Harmonized airy pastel Rose Pine Plum chart series palette */
+  --chart-sleep-deep: #7e8cb5;
+  --chart-sleep-rem: #a685bd;
+  --chart-sleep-core: #dfa2b6;
+  --chart-sleep-awake: #d88390;
+  --chart-rec-green: #79b0a6;
+  --chart-rec-yellow: #d9a46c;
+  --chart-rec-red: #cf7b96;
+  --chart-hrv: #8b68a8;
+  --chart-rhr: #c96c8b;
+  --chart-steps: #d9a47c;
+  --chart-gym: #7c5ca0;
+  --chart-gym-over: #cf7b96;
+  --chart-football: #6ba69b;
+  --chart-running: #c98a5b;
+  --chart-cardio: #7c90b8;
+  --chart-kcal: #a07eb8;
+
+  /* Borders */
+  --border-strong: #8f678b;
+  --border-soft: #d5bed3;
+  --border-hairline: #eadceb;
+
+  /* Optical rim-lit boxy glass bevels + hard offset stationery shadows */
+  --shadow-sm: var(--glass-rim-soft), 2px 2px 0 rgba(143, 103, 139, 0.24);
+  --shadow-md: var(--glass-rim), 3px 3px 0 rgba(143, 103, 139, 0.30);
+  --shadow-lg: var(--glass-rim), 4px 4px 0 rgba(143, 103, 139, 0.38);
+
+  /* 4/8px spatial grid */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+
+  /* Slim uniform in-page control height (decoupled from top nav) */
+  --ctrl-h: 28px;
+  --radius: 0;
+  --gutter: 22px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root {
+    --glass-card: rgba(254, 250, 253, 0.75);
+  }
+}
+
+@media (max-width: 1024px), (pointer: coarse) {
+  :root {
+    --ctrl-h: 36px;
+    --gutter: 18px;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --type-display: 1.65rem;
+    --type-title: 1.2rem;
+    --type-prose: 1.03125rem;
+    --gutter: 14px;
+  }
+}
