@@ -177,7 +177,7 @@ export function chartCard({
   </section>`;
 }
 
-export function renderActiveLevelsHtml(items) {
+export function renderActiveLevelsHtml(items, { interactive = false, selectedId = '' } = {}) {
   const activeCurves = (items || []).filter((it) => it && it.type === 'curve' && it.active);
   if (!activeCurves.length) {
     return '<div class="state-empty">none active right now.</div>';
@@ -186,14 +186,25 @@ export function renderActiveLevelsHtml(items) {
     const col = safeColor(it.color, '#8b68a8');
     const valStr = `${fmtAmt(it.currentVal, it.unit)}${it.phase && it.phase !== 'baseline' ? ` · ${it.phase}` : ''}`;
     const pct = Math.max(0, Math.min(100, Math.round(it.pct || 0)));
-    return `<div class="active-med-row">
-      <div class="active-med-top">
+    const inner = `<div class="active-med-top">
         <span class="active-med-name"><span class="legend-swatch" style="background:${col}"></span><span>${esc(it.name)}</span></span>
         <span class="active-med-val">${esc(valStr)}</span>
       </div>
-      <div class="active-med-track"><div class="active-med-fill" style="width:${pct}%;background:${col}"></div></div>
-    </div>`;
+      <div class="active-med-track"><div class="active-med-fill" style="width:${pct}%;background:${col}"></div></div>`;
+    if (interactive) {
+      const isActive = Boolean(selectedId) && selectedId === it.id;
+      const dimCls = selectedId && !isActive ? ' is-dim' : '';
+      return `<button type="button" class="active-med-row active-med-row--btn${isActive ? ' is-active' : ''}${dimCls}" data-pk-select="${esc(it.id)}" aria-pressed="${isActive ? 'true' : 'false'}">${inner}</button>`;
+    }
+    return `<div class="active-med-row">${inner}</div>`;
   }).join('')}</div>`;
+}
+
+export function renderDailyIntakeStrip(dailyItems) {
+  const list = (dailyItems || []).filter((d) => d && Number(d.todayTotal) > 0);
+  if (!list.length) return '';
+  const parts = list.map((d) => `${esc(String(d.name || d.id).toLowerCase())} ${esc(fmtAmt(d.todayTotal, d.unit || ''))}`);
+  return `<div class="daily-intake-strip"><strong>also today</strong> · ${parts.join(' · ')}</div>`;
 }
 
 export function bindChartScrubbers(root) {

@@ -1,8 +1,8 @@
-import { toDmy, formatTime12, parseHHMMToMin, istTodayYmd, istMidnightUtcMs, currentIstHour } from '../shared/js/ist.js';
+import { toDmy, formatTime12, parseHHMMToMin, istTodayYmd, istMidnightUtcMs } from '../shared/js/ist.js';
 import { esc, safeHttpsUrl, fmtSleepHM, fmtAgo } from '../shared/js/format.js';
-import { defaultKa, evaluateCurve, computeActiveLevels } from '../shared/js/pk.js';
+import { defaultKa, computeActiveLevels } from '../shared/js/pk.js';
 import { icon } from '../shared/js/icons.js';
-import { bindChartScrubbers, renderActiveLevelsHtml } from '../shared/js/charts-core.js';
+import { bindChartScrubbers, renderDailyIntakeStrip } from '../shared/js/charts-core.js';
 import { buildHypnogramSvg } from '../shared/js/charts-sleep.js';
 import { buildPkCurveSvg, buildPkLegendHtml, defaultPkSelection, pkNowSummary } from '../shared/js/charts-activity.js';
 
@@ -218,9 +218,9 @@ function initMusic() {
 function normalizeIntakePayload(data, nowMs) {
   const todayYmd = istTodayYmd(0, nowMs);
   const midnightMs = istMidnightUtcMs(todayYmd);
-  const nowH = currentIstHour(nowMs);
   const substances = Array.isArray(data?.substances) ? data.substances : [];
   const curves = [];
+  const dailyToday = [];
   const syntheticLogs = [];
   let totalDosesToday = 0;
 
@@ -231,32 +231,18 @@ function normalizeIntakePayload(data, nowMs) {
     if (s.type === 'curve') {
       const hl = Number(s.halfLifeHours) || 5.0;
       const ka = Number(s.ka) || defaultKa(hl);
+      // Homepage "intake · today" plots ONLY curve meds dosed today (zero yesterday-only ghosts)
       const hourDoses = [];
-      const rec = Array.isArray(s.recentDoses) ? s.recentDoses : [];
-      if (rec.length && Number.isFinite(midnightMs)) {
-        for (const d of rec) {
-          if (!Number.isFinite(d.ms)) continue;
-          const relHour = (d.ms - midnightMs) / 3600000;
-          if (relHour >= -24 && relHour <= 24) {
-            hourDoses.push({ hour: relHour, amount: Number(d.amount) || 0 });
-          }
-          syntheticLogs.push({ substanceId: s.id, amount: Number(d.amount) || 0, ms: d.ms });
-        }
-      } else {
-        for (const d of todayDoses) {
-          const mins = parseHHMMToMin(d.time);
-          if (mins != null) {
-            hourDoses.push({ hour: mins / 60, amount: Number(d.amount) || 0 });
-            if (Number.isFinite(midnightMs)) {
-              syntheticLogs.push({ substanceId: s.id, amount: Number(d.amount) || 0, ms: midnightMs + mins * 60000 });
-            }
+      for (const d of todayDoses) {
+        const mins = parseHHMMToMin(d.time);
+        if (mins != null) {
+          hourDoses.push({ hour: mins / 60, amount: Number(d.amount) || 0 });
+          if (Number.isFinite(midnightMs)) {
+            syntheticLogs.push({ substanceId: s.id, amount: Number(d.amount) || 0, ms: midnightMs + mins * 60000 });
           }
         }
       }
-      const hasActivity = hourDoses.some((d) => d.hour >= 0) ||
-        evaluateCurve(0.25, hourDoses, ka, hl) >= 0.05 ||
-        evaluateCurve(nowH, hourDoses, ka, hl) >= 0.05;
-      if (hourDoses.length && hasActivity) {
+      if (hourDoses.length) {
         curves.push({
           id: s.id,
           name: s.name,
@@ -268,17 +254,23 @@ function normalizeIntakePayload(data, nowMs) {
         });
       }
     } else {
+      let todayTotal = 0;
       for (const d of todayDoses) {
+        const amt = Number(d.amount) || 0;
+        todayTotal += amt;
         const mins = parseHHMMToMin(d.time);
         if (mins != null && Number.isFinite(midnightMs)) {
-          syntheticLogs.push({ substanceId: s.id, amount: Number(d.amount) || 0, ms: midnightMs + mins * 60000 });
+          syntheticLogs.push({ substanceId: s.id, amount: amt, ms: midnightMs + mins * 60000 });
         }
+      }
+      if (todayTotal > 0) {
+        dailyToday.push({ id: s.id, name: s.name, unit: s.unit || '', todayTotal });
       }
     }
   }
 
   const active = computeActiveLevels(substances, syntheticLogs, nowMs).filter((a) => a.type === 'curve' && a.active);
-  return { substances, curves, active, totalDosesToday };
+  return { substances, curves, dailyToday, active, totalDosesToday };
 }
 
 function renderHomeIntake() {
@@ -286,6 +278,7 @@ function renderHomeIntake() {
   const head = document.getElementById('intake-head');
   const chartEl = document.getElementById('intake-chart');
   const legendEl = document.getElementById('intake-legend');
+  const dailyEl = document.getElementById('intake-daily');
   const statLeft = document.getElementById('intake-stat-left');
   const statRight = document.getElementById('intake-stat-right');
   if (!body || !chartEl) return;
@@ -295,11 +288,12 @@ function renderHomeIntake() {
 
   if (!lastIntakeData) {
     chartEl.innerHTML = '<div class="state-empty">intake data unavailable.</div>';
+    if (dailyEl) dailyEl.innerHTML = '';
     return;
   }
 
   const nowMs = Date.now();
-  const { curves, active, totalDosesToday } = normalizeIntakePayload(lastIntakeData, nowMs);
+  const { curves, dailyToday, active, totalDosesToday } = normalizeIntakePayload(lastIntakeData, nowMs);
   const activeCount = active.length;
 
   if (statLeft) {
@@ -307,6 +301,9 @@ function renderHomeIntake() {
   }
   if (statRight) {
     statRight.textContent = `${activeCount} active`;
+  }
+  if (dailyEl) {
+    dailyEl.innerHTML = renderDailyIntakeStrip(dailyToday);
   }
 
   if (curves.length) {
@@ -328,7 +325,7 @@ function renderHomeIntake() {
       if (su) su.textContent = summary.sub;
     }
 
-    chartEl.innerHTML = buildPkCurveSvg(curves, { nowMs, selectedId: activeId });
+    chartEl.innerHTML = buildPkCurveSvg(curves, { nowMs, selectedId: activeId, trimStart: true });
     if (legendEl) {
       legendEl.innerHTML = buildPkLegendHtml(curves, activeId);
     }
@@ -336,7 +333,14 @@ function renderHomeIntake() {
     const onLegendClick = (e) => {
       const btn = e.target.closest('[data-pk-select]');
       if (!btn || !legendEl || !legendEl.contains(btn)) return;
-      const clickedId = btn.getAttribute('data-pk-select');
+      const clickedId = btn.getAttribute('data-pk-select') || '';
+      if (clickedId === '') {
+        if (selectedPkId !== '') {
+          selectedPkId = '';
+          renderHomeIntake();
+        }
+        return;
+      }
       if (!curves.some((c) => c.id === clickedId)) return;
       const nextId = (clickedId === activeId && curves.length > 1) ? '' : clickedId;
       if (nextId !== activeId) {
@@ -344,26 +348,32 @@ function renderHomeIntake() {
         renderHomeIntake();
       }
     };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && selectedPkId && curves.length > 1) {
+        selectedPkId = '';
+        renderHomeIntake();
+      }
+    };
     if (legendEl) legendEl.addEventListener('click', onLegendClick);
+    body.addEventListener('keydown', onKeyDown);
     unbindIntakeScrub = () => {
       if (legendEl) legendEl.removeEventListener('click', onLegendClick);
+      body.removeEventListener('keydown', onKeyDown);
       cleanScrub();
     };
   } else {
     if (head) {
       head.dataset.defEyebrow = 'today';
-      head.dataset.defVal = activeCount ? `${activeCount} active` : 'baseline';
+      head.dataset.defVal = totalDosesToday > 0 ? `${totalDosesToday} logged` : 'none logged';
       head.dataset.defSub = '';
       const ey = head.querySelector('.chart-head-eyebrow');
       const va = head.querySelector('.chart-head-val');
       const su = head.querySelector('.chart-head-sub');
       if (ey) ey.textContent = 'today';
-      if (va) va.textContent = activeCount ? `${activeCount} active` : 'baseline';
+      if (va) va.textContent = totalDosesToday > 0 ? `${totalDosesToday} logged` : 'none logged';
       if (su) su.textContent = '';
     }
-    chartEl.innerHTML = active.length
-      ? renderActiveLevelsHtml(active)
-      : '<div class="state-empty">none active right now.</div>';
+    chartEl.innerHTML = '<div class="state-empty">no curve doses logged today yet.</div>';
     if (legendEl) legendEl.innerHTML = '';
   }
 }

@@ -316,6 +316,7 @@
   font-weight: 500;
 }
 
+.control-group-btn:active { background: var(--glass-header); color: var(--ink-primary); transform: translate(1px, 1px); }
 @media (hover: hover) {
   .control-group-btn:hover { background: var(--glass-header); color: var(--ink-primary); }
 }
@@ -376,6 +377,7 @@
   white-space: nowrap;
 }
 .seg-btn:last-child { border-right: 0; }
+.seg-btn:active { background: var(--glass-header); color: var(--ink-primary); }
 .seg-btn.is-active {
   background: var(--glass-header);
   color: var(--ink-primary);
@@ -412,6 +414,12 @@
   color: var(--ink-secondary);
   white-space: nowrap;
 }
+.filter-chip:active {
+  border-color: var(--border-strong);
+  background: var(--glass-header);
+  color: var(--ink-primary);
+  transform: translate(1px, 1px);
+}
 .filter-chip.is-active {
   border-color: var(--border-strong);
   background: var(--glass-header);
@@ -426,6 +434,10 @@
   font-size: var(--type-caption);
   color: var(--ink-secondary);
   border-bottom: 1.5px solid transparent;
+}
+.filter-inline-btn:active {
+  color: var(--accent-love);
+  background: var(--glass-tint);
 }
 .filter-inline-btn.is-active {
   color: var(--accent-love);
@@ -531,6 +543,7 @@
   background: var(--surface-card-solid);
   color: var(--ink-inverse);
 }
+.pcheck:active { transform: scale(0.92); background: var(--glass-header); }
 .pcheck.is-done {
   background: var(--accent-love);
   border-color: var(--accent-love-hi);
@@ -569,6 +582,7 @@
   background: var(--glass-header);
   color: var(--accent-love);
   border-color: var(--border-strong);
+  transform: translate(1px, 1px);
 }
 @media (hover: hover) {
   .chip-link:hover { background: var(--glass-header); color: var(--accent-love); border-color: var(--border-strong); }

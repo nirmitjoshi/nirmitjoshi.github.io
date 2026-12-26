@@ -48,6 +48,12 @@ const PATHS = {
 
 export const ICON_NAMES = Object.freeze(Object.keys(PATHS));
 
+// Enable CSS :active press states on iOS Safari touch devices (passive no-op listener).
+if (typeof document !== 'undefined' && typeof window !== 'undefined' && !window.__nirmitTouchActive) {
+  window.__nirmitTouchActive = true;
+  document.addEventListener('touchstart', () => {}, { passive: true });
+}
+
 export function icon(name, size = 16, cls = '') {
   const d = PATHS[name] || '';
   return `<svg class="ico${cls ? ' ' + cls : ''}" width="${size}" height="${size}" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">${d}</svg>`;

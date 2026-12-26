@@ -1,8 +1,7 @@
 import { istTodayYmd, istMidnightUtcMs, parseHHMMToMin } from '../shared/js/ist.js';
 import { esc, fmtAgo } from '../shared/js/format.js';
-import { computeActiveLevels } from '../shared/js/pk.js';
 import { icon } from '../shared/js/icons.js';
-import { isCompactViewport, bindChartScrubbers, renderActiveLevelsHtml } from '../shared/js/charts-core.js';
+import { isCompactViewport, bindChartScrubbers } from '../shared/js/charts-core.js';
 import { buildHypnogramCard, buildSleepStackedCard, buildRecoveryCard, buildHrvRhrCard } from '../shared/js/charts-sleep.js';
 import { buildActivityCard, buildWorkoutsPublicCard, buildPkCurveCard, bindPkCurveSelectors } from '../shared/js/charts-activity.js';
 
@@ -55,29 +54,26 @@ function buildSyntheticIntakeLogs(intakeData, nowMs) {
   return { substances, logs };
 }
 
-function renderIntakeCards(compact) {
+function renderIntakeCards() {
   if (!state.intake) return [];
   const nowMs = Date.now();
   const { substances, logs } = buildSyntheticIntakeLogs(state.intake, nowMs);
-  const cards = [];
+  const dailyToday = substances
+    .filter((s) => s.type !== 'curve')
+    .map((s) => {
+      const total = (Array.isArray(s.doses) ? s.doses : []).reduce((a, d) => a + (Number(d.amount) || 0), 0);
+      return { id: s.id, name: s.name, unit: s.unit || '', todayTotal: total };
+    })
+    .filter((d) => d.todayTotal > 0);
 
-  const pkCard = buildPkCurveCard(substances, logs, {
-    compact,
-    title: 'active curve · today',
+  const card = buildPkCurveCard(substances, logs, {
+    title: 'active levels',
     nowMs,
+    mode: 'active',
+    includeBreakdown: true,
+    dailyToday,
   });
-  if (pkCard) cards.push(pkCard);
-
-  const activeItems = computeActiveLevels(substances, logs, nowMs).filter((a) => a.type === 'curve' && a.active);
-  cards.push(`<section class="pbox">
-    <div class="pbox-header">
-      <span class="pbox-title"><span class="pbox-pip pbox-pip--iris" aria-hidden="true"></span><span>active right now</span></span>
-      <span class="pbox-meta">${activeItems.length} active</span>
-    </div>
-    <div class="pbox-body">${renderActiveLevelsHtml(activeItems)}</div>
-  </section>`);
-
-  return cards;
+  return card ? [card] : [];
 }
 
 function syncToolbar() {
@@ -156,14 +152,14 @@ function renderBody() {
   }
 
   if (show === 'all' || show === 'activity') {
-    const act = buildActivityCard(days, { compact, isPublic: true });
+    const act = buildActivityCard(days, { compact });
     if (act) cards.push(act);
     const workouts = buildWorkoutsPublicCard(days, { compact });
     if (workouts) cards.push(workouts);
   }
 
   if (show === 'all' || show === 'intake') {
-    cards.push(...renderIntakeCards(compact));
+    cards.push(...renderIntakeCards());
   }
 
   if (!cards.length) {

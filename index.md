@@ -145,6 +145,7 @@ permalink: /
         </div>
         <div id="intake-chart"></div>
         <div class="chart-legend" id="intake-legend"></div>
+        <div id="intake-daily"></div>
       </div>
       <div class="pbox-footer">
         <span class="pbox-footer-left">

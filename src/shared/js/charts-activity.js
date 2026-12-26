@@ -1,20 +1,23 @@
 /**
- * Shared Activity, Workouts, Nutrition & Interactive Single-Substance 24h PK Charts:
+ * Shared Steps, Full-Timeline Workouts, Nutrition & Interactive 24h PK Charts:
  *  - Constant-scale HTML axes (never stretch on iPad/desktop)
  *  - Frosted translucent pastel glass bars with crisp 1px matching borders
- *  - Interactive bottom legend selector on 24h PK curve (defaults to caffeine if active,
- *    always renders focused single substance in real physical units with carryover doses)
+ *  - Clean separation: `steps` (pure daily steps) vs `workouts` (full timeline w/ rest days & avg/session)
+ *  - Smart trimmed PK X-axis (starts at 12 AM only when overnight carryover exists; else ~1h before first dose)
+ *  - Unified `active levels` card (curve + [all] legend + interactive breakdown rows)
  *  - Zero visible 'ist' suffixes in UI labels (strict IST math internally)
  */
 
 import { toDmy, istParts, formatTime12, currentIstHour, parseTakenAtIst, istTodayYmd, istMidnightUtcMs } from './ist.js';
 import { esc, safeColor, fmtAmt, fmtDurationMin } from './format.js';
-import { defaultKa, evaluateCurve, sampleCurve24h } from './pk.js';
+import { defaultKa, evaluateCurve, sampleCurve24h, computeActiveLevels } from './pk.js';
 import {
   chartCard,
   chartFrame,
   createGlassBarPalette,
   bindChartScrubbers,
+  renderActiveLevelsHtml,
+  renderDailyIntakeStrip,
   isCompactViewport,
   tickIndices,
   shortDM,
@@ -27,8 +30,17 @@ const PAD_Y = 10;
 
 let gradSeq = 0;
 
-export function buildActivityCard(days, { compact = isCompactViewport(), isPublic = false } = {}) {
-  const list = (days || []).filter((d) => d.steps != null || d.activeKcal != null || d.workoutMin != null);
+function formatHourTick(h) {
+  const hr = Math.round(h) % 24;
+  if (hr === 0) return '12 AM';
+  if (hr < 12) return `${hr} AM`;
+  if (hr === 12) return '12 PM';
+  return `${hr - 12} PM`;
+}
+
+// Pure daily steps chart (workouts live exclusively in the dedicated Workouts chart)
+export function buildActivityCard(days, { compact = isCompactViewport() } = {}) {
+  const list = (days || []).filter((d) => d.steps != null || d.activeKcal != null);
   if (!list.length) return '';
   const plotH = H - PAD_Y * 2;
   const maxSteps = Math.max(8000, ...list.map((d) => d.steps || 0));
@@ -44,7 +56,6 @@ export function buildActivityCard(days, { compact = isCompactViewport(), isPubli
   }).join('');
 
   const pal = createGlassBarPalette('act');
-  const seenSports = new Map();
   const slots = [];
   const bars = list.map((d, idx) => {
     const cx = idx * stepX + stepX / 2;
@@ -52,30 +63,15 @@ export function buildActivityCard(days, { compact = isCompactViewport(), isPubli
     const steps = d.steps || 0;
     const y = yOf(steps);
     const h = Math.max(steps > 0 ? 2 : 0, PAD_Y + plotH - y);
-    let grp = h > 0 ? `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="0" ry="0" ${pal.attrs('#d9a47c')}/>` : '';
+    const grp = h > 0
+      ? `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="0" ry="0" ${pal.attrs('#d9a47c')}/>`
+      : '';
 
-    const wList = Array.isArray(d.workouts) ? d.workouts : [];
-    if (wList.length) {
-      const capY = Math.max(2, y - 7);
-      const segW = barW / wList.length;
-      wList.forEach((w, wi) => {
-        const col = sportColor(w.kind);
-        seenSports.set(w.label || w.kind || 'workout', col);
-        grp += `<rect x="${(x + wi * segW).toFixed(1)}" y="${capY.toFixed(1)}" width="${Math.max(4, segW - (wList.length > 1 ? 2 : 0)).toFixed(1)}" height="3.5" rx="0" ry="0" ${pal.attrs(col)}/>`;
-      });
-    }
-
-    const wSummary = wList.length
-      ? wList.map((w) => {
-          const base = `${w.label || w.kind} ${w.durMin}m`;
-          return !isPublic && w.startMs ? `${base} (${formatTime12(w.startMs)})` : base;
-        }).join(', ')
-      : (d.activeKcal != null ? `${Math.round(d.activeKcal)} kcal active` : '');
     slots.push({
       x: Math.round(cx * 10) / 10,
       eyebrow: toDmy(d.date),
       val: `${Math.round(steps).toLocaleString('en-US')} steps`,
-      sub: wSummary,
+      sub: d.activeKcal != null ? `${Math.round(d.activeKcal)} kcal active` : '',
     });
     return `<g data-slot="${idx}">${grp}</g>`;
   }).join('');
@@ -89,33 +85,30 @@ export function buildActivityCard(days, { compact = isCompactViewport(), isPubli
 
   const avgSteps = Math.round(list.reduce((a, d) => a + (d.steps || 0), 0) / list.length);
   const cursor = `<line class="scrub-cursor" x1="0" y1="0" x2="0" y2="${H}" stroke="#8f678b" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" visibility="hidden"/>`;
-  const svg = `<svg class="scrub-svg" tabindex="0" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Daily steps and workouts" data-slots='${esc(JSON.stringify(slots))}'>${pal.defs()}${grid}${bars}${cursor}</svg>`;
-  const legendParts = ['<span class="legend-item"><span class="legend-swatch sw-steps"></span>steps</span>'];
-  for (const [lbl, col] of seenSports.entries()) {
-    legendParts.push(`<span class="legend-item"><span class="legend-swatch" style="background:${col}"></span>${esc(lbl)}</span>`);
-  }
+  const svg = `<svg class="scrub-svg" tabindex="0" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Daily steps" data-slots='${esc(JSON.stringify(slots))}'>${pal.defs()}${grid}${bars}${cursor}</svg>`;
 
   return chartCard({
-    title: 'activity & steps',
+    title: 'steps',
     eyebrow: `${list.length}d avg`,
     value: `${avgSteps.toLocaleString('en-US')} steps`,
-    sub: seenSports.size ? 'caps mark workouts' : '',
+    sub: '',
     svgHtml: chartFrame({ yTicks, xTicks, svgHtml: svg }),
-    legendHtml: legendParts.join(''),
+    legendHtml: '<span class="legend-item"><span class="legend-swatch sw-steps"></span>steps</span>',
   });
 }
 
-// Private floating workout window chart (with split 4:15-5:15 PM gym target band)
+// Private full-timeline workout timing & duration chart (shows rest days + split 4:15-5:15 PM gym target)
 export function buildWorkoutsPrivateCard(days, { compact = isCompactViewport() } = {}) {
-  const list = (days || []).filter((d) => Array.isArray(d.workouts) && d.workouts.length > 0);
-  if (!list.length) return '';
+  const allDays = Array.isArray(days) ? days : [];
+  const workoutDays = allDays.filter((d) => Array.isArray(d.workouts) && d.workouts.length > 0);
+  if (!workoutDays.length) return '';
   const plotH = H - PAD_Y * 2;
 
   const toHour = (ms) => { const p = istParts(ms); return p.hours + p.minutes / 60; };
   const toEndHour = (startMs, endMs) => Math.min(24, toHour(startMs) + Math.max(0.1, (endMs - startMs) / 3600000));
   let minH = 15.5;
   let maxH = 18.5;
-  for (const d of list) {
+  for (const d of workoutDays) {
     for (const w of d.workouts) {
       if (w.startMs && w.endMs) {
         minH = Math.min(minH, Math.floor(toHour(w.startMs) - 0.5));
@@ -140,63 +133,81 @@ export function buildWorkoutsPrivateCard(days, { compact = isCompactViewport() }
   let grid = '';
   for (let h = Math.ceil(minH); h <= Math.floor(maxH); h += hourStep) {
     const y = yOf(h);
-    const h24 = h % 24;
-    const lbl = h24 === 0 ? '12 AM' : (h24 < 12 ? `${h24} AM` : (h24 === 12 ? '12 PM' : `${h24 - 12} PM`));
-    yTicks.push({ pct: (y / H) * 100, label: lbl });
+    yTicks.push({ pct: (y / H) * 100, label: formatHourTick(h) });
     grid += `<line x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}" stroke="#eadceb" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
   }
 
   const pal = createGlassBarPalette('wkp');
-  const stepX = W / list.length;
-  const barW = Math.max(12, Math.min(44, stepX * 0.54));
+  const stepX = W / allDays.length;
+  const barW = Math.max(10, Math.min(44, stepX * 0.56));
   const slots = [];
   const otherSports = new Map();
   let hasGym = false;
   let bars = '';
-  list.forEach((d, idx) => {
+  let sessionCount = 0;
+  let totalMin = 0;
+
+  allDays.forEach((d, idx) => {
     const cx = idx * stepX + stepX / 2;
     const x = cx - barW / 2;
+    const wList = Array.isArray(d.workouts) ? d.workouts : [];
     let grp = '';
     const desc = [];
-    for (const w of d.workouts) {
-      if (!w.startMs || !w.endMs) continue;
-      const sh = toHour(w.startMs);
-      const eh = toEndHour(w.startMs, w.endMs);
-      if (w.kind === 'gym') {
-        hasGym = true;
-        const segs = [];
-        if (sh < targetStart) segs.push([sh, Math.min(eh, targetStart), '#cf7b96']);
-        const inS = Math.max(sh, targetStart);
-        const inE = Math.min(eh, targetEnd);
-        if (inE > inS) segs.push([inS, inE, '#7c5ca0']);
-        if (eh > targetEnd) segs.push([Math.max(sh, targetEnd), eh, '#cf7b96']);
-        for (const [a, b, col] of segs) {
-          grp += `<rect x="${x.toFixed(1)}" y="${yOf(a).toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, yOf(b) - yOf(a)).toFixed(1)}" rx="0" ry="0" ${pal.attrs(col)}/>`;
+
+    if (!wList.length) {
+      grp = `<line x1="${(cx - Math.min(barW / 3, 8)).toFixed(1)}" y1="${(PAD_Y + plotH).toFixed(1)}" x2="${(cx + Math.min(barW / 3, 8)).toFixed(1)}" y2="${(PAD_Y + plotH).toFixed(1)}" stroke="#d5bed3" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+      slots.push({
+        x: Math.round(cx * 10) / 10,
+        eyebrow: toDmy(d.date),
+        val: 'rest day',
+        sub: '',
+      });
+    } else {
+      for (const w of wList) {
+        sessionCount += 1;
+        totalMin += Number(w.durMin) || 0;
+        if (w.startMs && w.endMs) {
+          const sh = toHour(w.startMs);
+          const eh = toEndHour(w.startMs, w.endMs);
+          if (w.kind === 'gym') {
+            hasGym = true;
+            const segs = [];
+            if (sh < targetStart) segs.push([sh, Math.min(eh, targetStart), '#cf7b96']);
+            const inS = Math.max(sh, targetStart);
+            const inE = Math.min(eh, targetEnd);
+            if (inE > inS) segs.push([inS, inE, '#7c5ca0']);
+            if (eh > targetEnd) segs.push([Math.max(sh, targetEnd), eh, '#cf7b96']);
+            for (const [a, b, col] of segs) {
+              grp += `<rect x="${x.toFixed(1)}" y="${yOf(a).toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, yOf(b) - yOf(a)).toFixed(1)}" rx="0" ry="0" ${pal.attrs(col)}/>`;
+            }
+          } else {
+            const col = sportColor(w.kind);
+            otherSports.set(String(w.label || w.kind || 'workout').toLowerCase(), col);
+            grp += `<rect x="${x.toFixed(1)}" y="${yOf(sh).toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, yOf(eh) - yOf(sh)).toFixed(1)}" rx="0" ry="0" ${pal.attrs(col)}/>`;
+          }
+          desc.push(`${w.label} ${formatTime12(w.startMs)} to ${formatTime12(w.endMs)} (${w.durMin}m)`);
+        } else {
+          desc.push(`${w.label || w.kind} ${w.durMin}m`);
         }
-      } else {
-        const col = sportColor(w.kind);
-        otherSports.set(String(w.label || w.kind || 'workout').toLowerCase(), col);
-        grp += `<rect x="${x.toFixed(1)}" y="${yOf(sh).toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, yOf(eh) - yOf(sh)).toFixed(1)}" rx="0" ry="0" ${pal.attrs(col)}/>`;
       }
-      desc.push(`${w.label} ${formatTime12(w.startMs)} to ${formatTime12(w.endMs)} (${w.durMin}m)`);
+      slots.push({
+        x: Math.round(cx * 10) / 10,
+        eyebrow: toDmy(d.date),
+        val: fmtDurationMin(d.workoutMin),
+        sub: desc.join(' · '),
+      });
     }
     bars += `<g data-slot="${idx}">${grp}</g>`;
-    slots.push({
-      x: Math.round(cx * 10) / 10,
-      eyebrow: toDmy(d.date),
-      val: fmtDurationMin(d.workoutMin),
-      sub: desc.join(' · '),
-    });
   });
 
   const maxTicks = compact ? 4 : 6;
-  const xTicks = tickIndices(list.length, maxTicks).map((idx, i, arr) => ({
+  const xTicks = tickIndices(allDays.length, maxTicks).map((idx, i, arr) => ({
     pct: ((idx * stepX + stepX / 2) / W) * 100,
-    label: shortDM(list[idx].date),
-    align: i === 0 && list.length > 2 ? 'start' : (i === arr.length - 1 && list.length > 2 ? 'end' : 'mid'),
+    label: shortDM(allDays[idx].date),
+    align: i === 0 && allDays.length > 2 ? 'start' : (i === arr.length - 1 && allDays.length > 2 ? 'end' : 'mid'),
   }));
 
-  const avgMin = Math.round(list.reduce((a, d) => a + (d.workoutMin || 0), 0) / list.length);
+  const avgMin = Math.round(totalMin / Math.max(1, sessionCount));
   const cursor = `<line class="scrub-cursor" x1="0" y1="0" x2="0" y2="${H}" stroke="#8f678b" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" visibility="hidden"/>`;
   const svg = `<svg class="scrub-svg" tabindex="0" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Workout timing and duration" data-slots='${esc(JSON.stringify(slots))}'>${pal.defs()}${hasGym ? targetBand : ''}${grid}${bars}${cursor}</svg>`;
   const legendParts = [];
@@ -211,7 +222,7 @@ export function buildWorkoutsPrivateCard(days, { compact = isCompactViewport() }
   return chartCard({
     title: 'workouts · timing & duration',
     pip: 'iris',
-    eyebrow: `${list.length} sessions`,
+    eyebrow: `${sessionCount} ${sessionCount === 1 ? 'session' : 'sessions'}`,
     value: `${fmtDurationMin(avgMin)} avg`,
     sub: hasGym ? '4:15-5:15 pm target' : '',
     svgHtml: chartFrame({ yTicks, xTicks, svgHtml: svg, wideY: true }),
@@ -219,15 +230,16 @@ export function buildWorkoutsPrivateCard(days, { compact = isCompactViewport() }
   });
 }
 
-// Public workouts stacked duration chart (strictly date + sport + minutes ONLY)
+// Public full-timeline workouts chart (strictly date + sport + minutes ONLY; avg/session header)
 export function buildWorkoutsPublicCard(days, { compact = isCompactViewport() } = {}) {
-  const list = (days || []).filter((d) => Array.isArray(d.workouts) && d.workouts.length > 0);
-  if (!list.length) return '';
+  const allDays = Array.isArray(days) ? days : [];
+  const workoutDays = allDays.filter((d) => Array.isArray(d.workouts) && d.workouts.length > 0);
+  if (!workoutDays.length) return '';
   const plotH = H - PAD_Y * 2;
-  const maxMin = Math.max(60, ...list.map((d) => d.workoutMin || 0));
+  const maxMin = Math.max(60, ...workoutDays.map((d) => d.workoutMin || 0));
   const yOf = (m) => PAD_Y + plotH - (m / maxMin) * plotH;
-  const stepX = W / list.length;
-  const barW = Math.max(12, Math.min(46, stepX * 0.58));
+  const stepX = W / allDays.length;
+  const barW = Math.max(10, Math.min(46, stepX * 0.58));
 
   const yVals = [0, 30, 60, Math.ceil(maxMin / 30) * 30].filter((v, i, a) => v <= maxMin && a.indexOf(v) === i);
   const yTicks = yVals.map((v) => ({ pct: (yOf(v) / H) * 100, label: `${v}m` }));
@@ -238,36 +250,59 @@ export function buildWorkoutsPublicCard(days, { compact = isCompactViewport() } 
 
   const pal = createGlassBarPalette('wk');
   const seenSports = new Map();
+  const sportCounts = new Map();
   const slots = [];
-  const bars = list.map((d, idx) => {
+  let sessionCount = 0;
+  let totalMin = 0;
+
+  const bars = allDays.map((d, idx) => {
     const cx = idx * stepX + stepX / 2;
     const x = cx - barW / 2;
-    let curY = PAD_Y + plotH;
+    const wList = Array.isArray(d.workouts) ? d.workouts : [];
     let grp = '';
-    for (const w of d.workouts) {
-      const col = sportColor(w.kind);
-      seenSports.set(w.label || w.kind || 'workout', col);
-      const h = Math.max(2, ((w.durMin || 0) / maxMin) * plotH);
-      curY -= h;
-      grp += `<rect x="${x.toFixed(1)}" y="${curY.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="0" ry="0" ${pal.attrs(col)}/>`;
+
+    if (!wList.length) {
+      grp = `<line x1="${(cx - Math.min(barW / 3, 8)).toFixed(1)}" y1="${(PAD_Y + plotH).toFixed(1)}" x2="${(cx + Math.min(barW / 3, 8)).toFixed(1)}" y2="${(PAD_Y + plotH).toFixed(1)}" stroke="#d5bed3" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+      slots.push({
+        x: Math.round(cx * 10) / 10,
+        eyebrow: toDmy(d.date),
+        val: 'rest day',
+        sub: '',
+      });
+    } else {
+      let curY = PAD_Y + plotH;
+      for (const w of wList) {
+        const lbl = String(w.label || w.kind || 'workout').toLowerCase();
+        const col = sportColor(w.kind);
+        seenSports.set(lbl, col);
+        sportCounts.set(lbl, (sportCounts.get(lbl) || 0) + 1);
+        sessionCount += 1;
+        totalMin += Number(w.durMin) || 0;
+        const h = Math.max(2, ((w.durMin || 0) / maxMin) * plotH);
+        curY -= h;
+        grp += `<rect x="${x.toFixed(1)}" y="${curY.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="0" ry="0" ${pal.attrs(col)}/>`;
+      }
+      slots.push({
+        x: Math.round(cx * 10) / 10,
+        eyebrow: toDmy(d.date),
+        val: fmtDurationMin(d.workoutMin),
+        sub: wList.map((w) => `${w.label} ${w.durMin}m`).join(' · '),
+      });
     }
-    slots.push({
-      x: Math.round(cx * 10) / 10,
-      eyebrow: toDmy(d.date),
-      val: fmtDurationMin(d.workoutMin),
-      sub: d.workouts.map((w) => `${w.label} ${w.durMin}m`).join(' · '),
-    });
     return `<g data-slot="${idx}">${grp}</g>`;
   }).join('');
 
   const maxTicks = compact ? 4 : 6;
-  const xTicks = tickIndices(list.length, maxTicks).map((idx, i, arr) => ({
+  const xTicks = tickIndices(allDays.length, maxTicks).map((idx, i, arr) => ({
     pct: ((idx * stepX + stepX / 2) / W) * 100,
-    label: shortDM(list[idx].date),
-    align: i === 0 && list.length > 2 ? 'start' : (i === arr.length - 1 && list.length > 2 ? 'end' : 'mid'),
+    label: shortDM(allDays[idx].date),
+    align: i === 0 && allDays.length > 2 ? 'start' : (i === arr.length - 1 && allDays.length > 2 ? 'end' : 'mid'),
   }));
 
-  const totalMin = list.reduce((a, d) => a + (d.workoutMin || 0), 0);
+  const avgMin = Math.round(totalMin / Math.max(1, sessionCount));
+  const sportSub = Array.from(sportCounts.entries())
+    .map(([lbl, cnt]) => `${cnt} ${lbl}`)
+    .join(' · ');
   const cursor = `<line class="scrub-cursor" x1="0" y1="0" x2="0" y2="${H}" stroke="#8f678b" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" visibility="hidden"/>`;
   const svg = `<svg class="scrub-svg" tabindex="0" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Workout durations" data-slots='${esc(JSON.stringify(slots))}'>${pal.defs()}${grid}${bars}${cursor}</svg>`;
   const legend = Array.from(seenSports.entries())
@@ -277,9 +312,9 @@ export function buildWorkoutsPublicCard(days, { compact = isCompactViewport() } 
   return chartCard({
     title: 'workouts',
     pip: 'iris',
-    eyebrow: `${list.length} active days`,
-    value: fmtDurationMin(totalMin),
-    sub: 'total duration',
+    eyebrow: `${sessionCount} ${sessionCount === 1 ? 'session' : 'sessions'}`,
+    value: `${fmtDurationMin(avgMin)} avg`,
+    sub: sportSub,
     svgHtml: chartFrame({ yTicks, xTicks, svgHtml: svg }),
     legendHtml: legend,
   });
@@ -340,10 +375,7 @@ export function buildNutritionKcalCard(nutritionDaily, { compact = isCompactView
   });
 }
 
-/* ==========================================================================
-   Interactive 24h PK Curve: All Overlapped by Default + Toggleable Focus
-   ========================================================================== */
-
+// Default: none selected ('') so all active curves overlap cleanly unless only 1 curve exists
 export function defaultPkSelection(curves) {
   if (!Array.isArray(curves) || !curves.length) return '';
   return curves.length === 1 ? curves[0].id : '';
@@ -379,7 +411,7 @@ export function pkNowSummary(curvesOrCurve, selectedId = '', nowMs = Date.now())
   }
   return {
     eyebrow: 'now',
-    val: activeNow > 0 ? `${activeNow} active` : `${list.length} tracked`,
+    val: activeNow > 0 ? `${activeNow} active` : `${list.length} today`,
     sub: '',
   };
 }
@@ -389,17 +421,43 @@ export function buildPkLegendHtml(curves, selectedId = '') {
   const activeId = selectedId && curves.some((c) => c.id === selectedId)
     ? selectedId
     : (curves.length === 1 ? curves[0].id : '');
-  return curves.map((c) => {
+  const allBtn = curves.length > 1
+    ? `<button type="button" class="legend-btn${!activeId ? ' is-active' : ''}" data-pk-select="" aria-pressed="${!activeId ? 'true' : 'false'}">all</button>`
+    : '';
+  const itemBtns = curves.map((c) => {
     const isActive = Boolean(activeId) && c.id === activeId;
     return `<button type="button" class="legend-btn${isActive ? ' is-active' : ''}" data-pk-select="${esc(c.id)}" aria-pressed="${isActive ? 'true' : 'false'}"><span class="legend-swatch" style="background:${safeColor(c.color)}"></span><span>${esc(String(c.name || c.id).toLowerCase())}</span></button>`;
   }).join('');
+  return allBtn + itemBtns;
 }
 
-// High-resolution smooth 24h PK Curve:
+function computePkStartHour(sampled, trimStart) {
+  if (!trimStart) return 0;
+  // Keep 12 AM start whenever any plotted curve has overnight carryover at midnight
+  for (const c of sampled) {
+    const hasPriorDose = (c.doses || []).some((d) => Number(d.hour) < 0);
+    if (hasPriorDose && evaluateCurve(0.25, c.doses || [], c.ka, c.hl) >= 0.05) {
+      return 0;
+    }
+  }
+  let minHour = Infinity;
+  for (const c of sampled) {
+    for (const d of c.doses || []) {
+      const h = Number(d.hour);
+      if (Number.isFinite(h) && h >= 0 && h < minHour) minHour = h;
+    }
+  }
+  if (!Number.isFinite(minHour) || minHour <= 2) return 0;
+  const raw = Math.max(0, Math.min(18, Math.floor(minHour) - 1));
+  // Snap to even hour so 4-5 X-axis ticks stay clean (e.g. 8 AM, 12 PM, 4 PM, 8 PM, 12 AM)
+  return raw - (raw % 2);
+}
+
+// High-resolution smooth PK Curve with smart trimmed X-axis:
 //  - Default (none selected, >1 curves): all curves overlapped at full stroke (0-100% peak scale)
 //  - Focused (1 selected, or single curve): focused curve on top in real physical units + fill,
 //    other curves softly behind as normalized traces (0.28 opacity, 0.18 on scrub)
-export function buildPkCurveSvg(curves, { nowMs = Date.now(), selectedId = '' } = {}) {
+export function buildPkCurveSvg(curves, { nowMs = Date.now(), selectedId = '', trimStart = true } = {}) {
   const list = Array.isArray(curves) ? curves : [];
   if (!list.length) return '';
   const activeId = selectedId && list.some((c) => c.id === selectedId)
@@ -408,8 +466,6 @@ export function buildPkCurveSvg(curves, { nowMs = Date.now(), selectedId = '' } 
   const focused = activeId ? (list.find((c) => c.id === activeId) || null) : null;
 
   const plotH = H - PAD_Y * 2;
-  const xOf = (h) => (h / 24) * W;
-
   const sampled = list.map((c) => {
     const hl = Number(c.halfLifeHours) || 5.0;
     const ka = Number(c.ka) || defaultKa(hl);
@@ -417,6 +473,17 @@ export function buildPkCurveSvg(curves, { nowMs = Date.now(), selectedId = '' } 
     const peak = Math.max(0.01, ...pts.map((p) => p.val));
     return { ...c, hl, ka, pts, peak };
   });
+
+  const startHour = computePkStartHour(sampled, trimStart);
+  const spanHours = Math.max(2, 24 - startHour);
+  const xOf = (h) => ((Math.max(startHour, Math.min(24, h)) - startHour) / spanHours) * W;
+  const curvePts = (c) => {
+    const pts = c.pts.filter((p) => p.hour >= startHour);
+    if (!pts.length || pts[0].hour > startHour) {
+      pts.unshift({ hour: startHour, val: evaluateCurve(startHour, c.doses || [], c.ka, c.hl) });
+    }
+    return pts;
+  };
 
   const yTicks = [];
   let defs = '';
@@ -427,7 +494,9 @@ export function buildPkCurveSvg(curves, { nowMs = Date.now(), selectedId = '' } 
     wideY = true;
     const fItem = sampled.find((c) => c.id === focused.id) || sampled[0];
     const others = sampled.filter((c) => c.id !== fItem.id);
-    const rawMax = Math.max(0.2, fItem.peak * 1.15);
+    const fPts = curvePts(fItem);
+    const fPeak = Math.max(0.01, ...fPts.map((p) => p.val));
+    const rawMax = Math.max(0.2, fPeak * 1.15);
     const maxY = rawMax >= 10 ? Math.ceil(rawMax) : Math.ceil(rawMax * 10) / 10;
     const yOf = (v) => PAD_Y + plotH - (Math.min(maxY, v) / maxY) * plotH;
     const unit = fItem.unit || '';
@@ -442,17 +511,18 @@ export function buildPkCurveSvg(curves, { nowMs = Date.now(), selectedId = '' } 
     }
 
     const bgPaths = others.map((c) => {
-      const oMaxY = c.peak * 1.15;
+      const oPts = curvePts(c);
+      const oMaxY = Math.max(0.01, ...oPts.map((p) => p.val)) * 1.15;
       const yBg = (v) => PAD_Y + plotH - (Math.min(oMaxY, v) / oMaxY) * plotH;
       const col = safeColor(c.color, '#8b68a8');
-      const coords = c.pts.map((p) => `${xOf(p.hour).toFixed(1)},${yBg(p.val).toFixed(1)}`);
+      const coords = oPts.map((p) => `${xOf(p.hour).toFixed(1)},${yBg(p.val).toFixed(1)}`);
       return `<path class="pk-curve-bg" d="M${coords.join(' L')}" fill="none" stroke="${col}" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
     }).join('');
 
     const col = safeColor(fItem.color, '#c96c8b');
     const gid = `pk-g-${++gradSeq}`;
     defs = `<linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${col}" stop-opacity="0.30"/><stop offset="100%" stop-color="${col}" stop-opacity="0.03"/></linearGradient>`;
-    const coords = fItem.pts.map((p) => `${xOf(p.hour).toFixed(1)},${yOf(p.val).toFixed(1)}`);
+    const coords = fPts.map((p) => `${xOf(p.hour).toFixed(1)},${yOf(p.val).toFixed(1)}`);
     const dLine = `M${coords.join(' L')}`;
     const dArea = `${dLine} L${W},${(PAD_Y + plotH).toFixed(1)} L0,${(PAD_Y + plotH).toFixed(1)} Z`;
     pathHtml = `${bgPaths}<path d="${dArea}" fill="url(#${gid})"/><path d="${dLine}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
@@ -463,10 +533,12 @@ export function buildPkCurveSvg(curves, { nowMs = Date.now(), selectedId = '' } 
       yTicks.push({ pct: (y / H) * 100, label: `${Math.round(f * 100)}%` });
     }
     pathHtml = sampled.map((c) => {
+      const cPts = curvePts(c);
+      const cPeak = Math.max(0.01, ...cPts.map((p) => p.val));
       const col = safeColor(c.color, '#c96c8b');
       const gid = `pk-g-${++gradSeq}`;
       defs += `<linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${col}" stop-opacity="0.16"/><stop offset="100%" stop-color="${col}" stop-opacity="0.01"/></linearGradient>`;
-      const coords = c.pts.map((p) => `${xOf(p.hour).toFixed(1)},${yPct((p.val / c.peak) * 100).toFixed(1)}`);
+      const coords = cPts.map((p) => `${xOf(p.hour).toFixed(1)},${yPct((p.val / cPeak) * 100).toFixed(1)}`);
       const dLine = `M${coords.join(' L')}`;
       const dArea = `${dLine} L${W},${(PAD_Y + plotH).toFixed(1)} L0,${(PAD_Y + plotH).toFixed(1)} Z`;
       return `<path d="${dArea}" fill="url(#${gid})"/><path d="${dLine}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
@@ -479,11 +551,12 @@ export function buildPkCurveSvg(curves, { nowMs = Date.now(), selectedId = '' } 
   }).join('');
 
   const nowH = currentIstHour(nowMs);
-  const nowX = xOf(nowH);
-  const nowLine = `<line x1="${nowX.toFixed(1)}" y1="${PAD_Y}" x2="${nowX.toFixed(1)}" y2="${PAD_Y + plotH}" stroke="#c96c8b" stroke-width="1.2" stroke-dasharray="3 2" vector-effect="non-scaling-stroke"/>`;
+  const nowLine = nowH >= startHour
+    ? `<line x1="${xOf(nowH).toFixed(1)}" y1="${PAD_Y}" x2="${xOf(nowH).toFixed(1)}" y2="${PAD_Y + plotH}" stroke="#c96c8b" stroke-width="1.2" stroke-dasharray="3 2" vector-effect="non-scaling-stroke"/>`
+    : '';
 
   const slots = [];
-  for (let h = 0; h <= 24; h += 0.25) {
+  for (let h = startHour; h <= 24; h += 0.25) {
     const hh = Math.floor(h) % 24;
     const mm = Math.round((h - Math.floor(h)) * 60);
     const timeLbl = h === 24 ? '12:00 AM' : formatTime12(`${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`);
@@ -515,25 +588,37 @@ export function buildPkCurveSvg(curves, { nowMs = Date.now(), selectedId = '' } 
     }
   }
 
-  const xTicks = [
-    { pct: 0, label: '12 AM', align: 'start' },
-    { pct: 25, label: '6 AM', align: 'mid' },
-    { pct: 50, label: '12 PM', align: 'mid' },
-    { pct: 75, label: '6 PM', align: 'mid' },
-    { pct: 100, label: '12 AM', align: 'end' },
-  ];
+  const tickStep = spanHours <= 8 ? 2 : (spanHours <= 16 ? 4 : 6);
+  const tickHours = [startHour];
+  for (let h = startHour + tickStep; h < 24; h += tickStep) {
+    if (24 - h >= tickStep * 0.6) tickHours.push(h);
+  }
+  tickHours.push(24);
+  const xTicks = tickHours.map((h, i, arr) => ({
+    pct: ((h - startHour) / spanHours) * 100,
+    label: formatHourTick(h),
+    align: i === 0 ? 'start' : (i === arr.length - 1 ? 'end' : 'mid'),
+  }));
 
   const ariaLabel = focused
-    ? `24-hour ${String(focused.name || focused.id).toLowerCase()} curve`
-    : '24-hour active substance levels';
+    ? `${String(focused.name || focused.id).toLowerCase()} curve`
+    : 'Active substance levels';
   const cursor = `<line class="scrub-cursor" x1="0" y1="0" x2="0" y2="${H}" stroke="#8f678b" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" visibility="hidden"/>`;
   const svgHtml = `<svg class="scrub-svg" tabindex="0" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(ariaLabel)}" data-slots='${esc(JSON.stringify(slots))}'><defs>${defs}</defs>${grid}${pathHtml}${nowLine}${cursor}</svg>`;
   return chartFrame({ yTicks, xTicks, svgHtml, wideY });
 }
 
-export function extractPkCurves(substances, logs, nowMs = Date.now()) {
+/**
+ * Extracts PK curves:
+ *  - mode='active': strictly currently active curve substances (phase !== 'baseline' right now),
+ *    including yesterday's carryover doses in their math. Exact 1:1 match with active levels.
+ *  - mode='today': curve substances dosed today ONLY (no yesterday-only carryover ghosts).
+ */
+export function extractPkCurves(substances, logs, nowMs = Date.now(), { mode = 'active' } = {}) {
   const today = istTodayYmd(0, nowMs);
   const todayStartMs = istMidnightUtcMs(today);
+  const minRelHour = mode === 'today' ? 0 : -24;
+
   const seen = new Map();
   for (const s of substances || []) {
     if (s.type !== 'curve') continue;
@@ -557,31 +642,63 @@ export function extractPkCurves(substances, logs, nowMs = Date.now()) {
     const loc = parseTakenAtIst(l.takenAt ?? l.taken_at ?? l.ms);
     if (!loc) continue;
     const relHour = (loc.ms - todayStartMs) / 3600000;
-    if (relHour >= -24 && relHour <= 24) {
+    if (relHour >= minRelHour && relHour <= 24) {
       target.doses.push({ hour: relHour, amount: Number(l.amount) || 0 });
     }
   }
-  const nowH = currentIstHour(nowMs);
-  return Array.from(seen.values()).filter((c) => {
-    if (!c.doses.length) return false;
-    return (
-      c.doses.some((d) => d.hour >= 0) ||
-      evaluateCurve(0.25, c.doses, c.ka, c.halfLifeHours) >= 0.05 ||
-      evaluateCurve(nowH, c.doses, c.ka, c.halfLifeHours) >= 0.05
-    );
-  });
+
+  if (mode === 'today') {
+    return Array.from(seen.values()).filter((c) => c.doses.some((d) => d.hour >= 0));
+  }
+
+  const activeSet = new Set(
+    computeActiveLevels(substances, logs, nowMs)
+      .filter((a) => a.type === 'curve' && a.active)
+      .map((a) => a.id)
+  );
+  return Array.from(seen.values()).filter((c) => c.doses.length > 0 && activeSet.has(c.id));
 }
 
 export function buildPkCurveCard(
   substances,
   logs,
-  { title = 'active curve · today', nowMs = Date.now(), selectedId = '', actionsHtml = '', footerLeft = '', footerRight = '' } = {}
+  {
+    title = 'active levels',
+    nowMs = Date.now(),
+    selectedId = '',
+    mode = 'active',
+    includeBreakdown = false,
+    dailyToday = [],
+    actionsHtml = '',
+    footerLeft = '',
+    footerRight = '',
+  } = {}
 ) {
-  const curves = extractPkCurves(substances, logs, nowMs);
-  if (!curves.length) return '';
+  const curves = extractPkCurves(substances, logs, nowMs, { mode });
+  const activeItems = includeBreakdown
+    ? computeActiveLevels(substances, logs, nowMs).filter((a) => a.type === 'curve' && a.active)
+    : [];
+  const dailyStripHtml = renderDailyIntakeStrip(dailyToday);
+
+  if (!curves.length) {
+    if (!includeBreakdown && !dailyStripHtml) return '';
+    return `<section class="pbox">
+      <div class="pbox-header">
+        <span class="pbox-title"><span class="pbox-pip" aria-hidden="true"></span><span>${esc(title)}</span></span>
+        ${actionsHtml ? `<span class="pbox-actions">${actionsHtml}</span>` : ''}
+      </div>
+      <div class="pbox-body">
+        <div class="state-empty">none active right now.</div>
+        ${dailyStripHtml}
+      </div>
+    </section>`;
+  }
 
   const activeId = selectedId && curves.some((c) => c.id === selectedId) ? selectedId : defaultPkSelection(curves);
   const summary = pkNowSummary(curves, activeId, nowMs);
+  const breakdownHtml = includeBreakdown && activeItems.length
+    ? `<div class="active-meds-inline">${renderActiveLevelsHtml(activeItems, { interactive: true, selectedId: activeId })}</div>`
+    : '';
 
   return chartCard({
     title,
@@ -589,8 +706,9 @@ export function buildPkCurveCard(
     eyebrow: summary.eyebrow,
     value: summary.val,
     sub: summary.sub,
-    svgHtml: `<div class="pk-chart-slot">${buildPkCurveSvg(curves, { nowMs, selectedId: activeId })}</div>`,
+    svgHtml: `<div class="pk-chart-slot">${buildPkCurveSvg(curves, { nowMs, selectedId: activeId, trimStart: true })}</div>`,
     legendHtml: buildPkLegendHtml(curves, activeId),
+    bodyExtra: breakdownHtml + dailyStripHtml,
     footerLeft,
     footerRight,
     bodyAttrs: `data-pk-curves='${esc(JSON.stringify(curves))}' data-pk-now="${Math.round(nowMs)}" data-pk-selected="${esc(activeId)}"`,
@@ -598,9 +716,8 @@ export function buildPkCurveCard(
 }
 
 /**
- * Binds interactive toggleable bottom legend selection on any rendered PK curve card
- * (shared across dashboard #health -> intake and public /health.html).
- * Clicking an inactive substance focuses it; clicking the active substance toggles back to all-overlapped.
+ * Binds interactive toggleable PK selection (legend buttons, [all] reset,
+ * interactive active-level rows, and Escape reset) on any rendered PK card.
  */
 export function bindPkCurveSelectors(root) {
   if (!root) return () => {};
@@ -615,23 +732,16 @@ export function bindPkCurveSelectors(root) {
     const nowMs = Number(body.dataset.pkNow) || Date.now();
     const slot = body.querySelector('.pk-chart-slot');
     const head = body.querySelector('.chart-head');
-    const legend = body.querySelector('.chart-legend');
     let selectedId = body.dataset.pkSelected || '';
     let unbindLocalScrub = null;
 
-    const onClick = (e) => {
-      const btn = e.target.closest('[data-pk-select]');
-      if (!btn || !body.contains(btn)) return;
-      const clickedId = btn.getAttribute('data-pk-select');
-      if (!curves.some((c) => c.id === clickedId)) return;
-
-      const nextId = (clickedId === selectedId && curves.length > 1) ? '' : clickedId;
+    const applySelection = (nextId) => {
       if (nextId === selectedId) return;
       selectedId = nextId;
       body.dataset.pkSelected = selectedId;
 
       if (unbindLocalScrub) { unbindLocalScrub(); unbindLocalScrub = null; }
-      if (slot) slot.innerHTML = buildPkCurveSvg(curves, { nowMs, selectedId });
+      if (slot) slot.innerHTML = buildPkCurveSvg(curves, { nowMs, selectedId, trimStart: true });
       if (head) {
         const s = pkNowSummary(curves, selectedId, nowMs);
         head.dataset.defEyebrow = s.eyebrow;
@@ -644,20 +754,50 @@ export function bindPkCurveSelectors(root) {
         if (eyEl) eyEl.textContent = s.eyebrow;
         if (subEl) subEl.textContent = s.sub;
       }
-      if (legend) {
-        legend.querySelectorAll('[data-pk-select]').forEach((b) => {
-          const active = Boolean(selectedId) && b.getAttribute('data-pk-select') === selectedId;
-          b.classList.toggle('is-active', active);
-          b.setAttribute('aria-pressed', active ? 'true' : 'false');
-        });
-      }
+
+      body.querySelectorAll('.legend-btn[data-pk-select]').forEach((b) => {
+        const val = b.getAttribute('data-pk-select') || '';
+        const active = val === '' ? !selectedId : (Boolean(selectedId) && val === selectedId);
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+
+      body.querySelectorAll('.active-med-row--btn[data-pk-select]').forEach((row) => {
+        const val = row.getAttribute('data-pk-select') || '';
+        const active = Boolean(selectedId) && val === selectedId;
+        row.classList.toggle('is-active', active);
+        row.classList.toggle('is-dim', Boolean(selectedId) && !active);
+        row.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+
       if (slot) unbindLocalScrub = bindChartScrubbers(body);
     };
 
+    const onClick = (e) => {
+      const btn = e.target.closest('[data-pk-select]');
+      if (!btn || !body.contains(btn)) return;
+      const clickedId = btn.getAttribute('data-pk-select') || '';
+      if (clickedId === '') {
+        applySelection('');
+        return;
+      }
+      if (!curves.some((c) => c.id === clickedId)) return;
+      const nextId = (clickedId === selectedId && curves.length > 1) ? '' : clickedId;
+      applySelection(nextId);
+    };
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && selectedId && curves.length > 1) {
+        applySelection('');
+      }
+    };
+
     body.addEventListener('click', onClick);
+    body.addEventListener('keydown', onKeyDown);
     cleanups.push(() => {
       if (unbindLocalScrub) unbindLocalScrub();
       body.removeEventListener('click', onClick);
+      body.removeEventListener('keydown', onKeyDown);
     });
   }
 
