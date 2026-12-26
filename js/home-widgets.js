@@ -401,7 +401,7 @@
   function classifyPhase(value, slope, peakVal) {
     if (peakVal <= 0 || value < peakVal * 0.05) return 'baseline';
     if (value >= peakVal * 0.78) return 'peak';
-    return slope >= 0 ? 'onset' : 'offset';
+    return slope > 0 ? 'onset' : 'offset';
   }
 
   function initIntakeWidget(dataset) {
@@ -709,7 +709,7 @@
         if (sel.kind === 'curve') {
           var cx = xOf(h);
           var val = evaluateCurve(h, sel.doses, sel.ka, sel.halfLifeHours);
-          var nextVal = evaluateCurve(Math.min(endHour, h + 0.08), sel.doses, sel.ka, sel.halfLifeHours);
+          var nextVal = evaluateCurve(h + 0.08, sel.doses, sel.ka, sel.halfLifeHours);
           var cy = yOfFrac(val / sel.ceiling);
           var phase = classifyPhase(val, nextVal - val, sel.peak);
 
