@@ -512,8 +512,10 @@
       return d.hour > maxD.hour ? d : maxD;
     }, allTodayDoses[0]);
 
+    var nowP = istParts();
+    var currentHour = nowP.hours + nowP.minutes / 60;
     var startHour = earliestDose.hour;
-    var spanHours = Math.max(14, Math.min(24 - startHour, Math.ceil(latestDose.hour - startHour + 2)));
+    var spanHours = Math.max(14, Math.min(24 - startHour, Math.ceil(Math.max(latestDose.hour + 2, currentHour) - startHour)));
     var endHour = startHour + spanHours;
     var steps = 240;
 
@@ -536,8 +538,6 @@
     });
 
     var selectedId = allSeries[0].id;
-    var nowP = istParts();
-    var currentHour = nowP.hours + nowP.minutes / 60;
     var clampedNow = Math.max(startHour, Math.min(endHour, currentHour));
     var inspectedHour = clampedNow;
 
